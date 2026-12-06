@@ -7,9 +7,9 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Adds an "AI" slice to the right-click radial menu. It opens a window (cloned from the Alarm window, like
-/// the Voices one) with the options kept in <see cref="SusuAiSettings"/>: the language Susu replies in,
-/// API keys, the chat and voice models, whether replies are spoken, the microphone language, the text over
-/// her head and idle motions.
+/// the Voices one) with the options kept in <see cref="SusuAiSettings"/>: API keys, the user's profile (name,
+/// Japanese level, a few words about them), the chat and voice models, the language Susu replies in, the
+/// microphone language, whether replies are spoken and wait for her voice, the text over her head and idle motions.
 /// Built at runtime; the scene file is not modified.
 /// </summary>
 public class SusuAiMenu : MonoBehaviour
@@ -212,6 +212,20 @@ public class SusuAiMenu : MonoBehaviour
         y = KeyField(content, y, "ElevenLabs Key",
             () => SusuAiSettings.ElevenLabsKeySource, () => SusuAiSettings.ElevenLabsKey, v => SusuAiSettings.ElevenLabsKey = v);
 
+        y = Section(title, content, "MY NAME", y, width);
+        y = TextField(content, y, "User Name", "What should Susu call you?", false, RowHeight, SusuAiSettings.UserNameLimit,
+            () => SusuAiSettings.UserName, v => SusuAiSettings.UserName = v);
+
+        y = Section(title, content, "MY JAPANESE LEVEL", y, width);
+        y = Choice(buttonTemplate, content, y,
+            new[] { "STARTING", "N5", "N4", "N3+" }, new[] { "beginner", "n5", "n4", "n3" },
+            () => SusuAiSettings.UserLevel, v => SusuAiSettings.UserLevel = v);
+
+        y = Section(title, content, "ABOUT ME (SUSU KEEPS THIS IN MIND)", y, width);
+        y = TextField(content, y, "User About",
+            "Hobbies, work, why you study Japanese, things you like to talk about...", true, 150f, SusuAiSettings.UserAboutLimit,
+            () => SusuAiSettings.UserAbout, v => SusuAiSettings.UserAbout = v);
+
         y = Section(title, content, "CHAT MODEL", y, width);
         y = Picker(content, y, "Chat Model", SusuAiSettings.ChatModels, () => SusuAiSettings.ChatModel, v => SusuAiSettings.ChatModel = v);
 
@@ -235,6 +249,7 @@ public class SusuAiMenu : MonoBehaviour
         {
             y = Section(title, content, "VOICE AND BODY", y, width);
             y = Check(toggleTemplate, content, y, width, "READ CHAT REPLIES ALOUD", () => SusuAiSettings.SpeakReplies, v => SusuAiSettings.SpeakReplies = v);
+            y = Check(toggleTemplate, content, y, width, "SHOW REPLIES WHEN HER VOICE IS READY", () => SusuAiSettings.WaitForVoice, v => SusuAiSettings.WaitForVoice = v);
             y = Check(toggleTemplate, content, y, width, "SHOW AUTO-TALK TEXT OVER HER HEAD", () => SusuAiSettings.Balloon, v => SusuAiSettings.Balloon = v);
             y = Check(toggleTemplate, content, y, width, "EXTRA MOTIONS WHILE IDLE", () => SusuAiSettings.IdleMotions, v => SusuAiSettings.IdleMotions = v);
         }
@@ -351,6 +366,24 @@ public class SusuAiMenu : MonoBehaviour
             x.gameObject.SetActive(source() == SusuAiSettings.KeySource.Saved);
         });
         return y + RowHeight + RowGap;
+    }
+
+    /// <summary>A plain text box saved as the user types (multi-line boxes take Enter as a new line). While the box
+    /// has focus the refresh leaves it alone, so the caret and unsaved spaces are not disturbed.</summary>
+    float TextField(RectTransform content, float y, string name, string placeholder, bool multiline, float height, int limit,
+        System.Func<string> get, System.Action<string> set)
+    {
+        var input = SusuUi.Input(content, name, placeholder, 21f, multiline, false);
+        if (multiline) input.lineType = TMP_InputField.LineType.MultiLineNewline;
+        var rect = (RectTransform)input.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.sizeDelta = new Vector2(RowWidth, height);
+        rect.anchoredPosition = new Vector2(0f, -(y + height * 0.5f));
+        input.characterLimit = limit;
+        input.onValueChanged.AddListener(text => set(text));
+        input.onEndEdit.AddListener(_ => input.SetTextWithoutNotify(get())); // show what was kept (trimmed)
+        refreshers.Add(() => { if (!input.isFocused) input.SetTextWithoutNotify(get()); });
+        return y + height + RowGap;
     }
 
     /// <summary>A dropdown over a short list of suggestions. A value set elsewhere (.env) that is not in the list

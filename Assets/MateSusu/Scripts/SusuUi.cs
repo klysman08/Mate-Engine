@@ -106,6 +106,18 @@ public static class SusuUi
         return Mathf.Max(outline, Mathf.Max(tail, plus));
     });
 
+    /// <summary>Speaker with two sound waves (hear it again).</summary>
+    public static Sprite SpeakerIcon => Badge("SusuSpeakerIcon", (x, y) =>
+    {
+        x += 1f; // the waves make the glyph heavier on the right
+        float box = x > -14f && x < -7f && Mathf.Abs(y) < 5f ? 1f : 0f;
+        float cone = x >= -7f && x < 2f && Mathf.Abs(y) < 5f + (x + 7f) ? 1f : 0f;
+        if (x <= 4f || Mathf.Abs(y) >= (x - 2f) * 1.1f) return Mathf.Max(box, cone);
+        float r = Mathf.Sqrt((x - 2f) * (x - 2f) + y * y);
+        float waves = Mathf.Max(Mathf.Clamp01(1.7f - Mathf.Abs(r - 8f)), Mathf.Clamp01(1.7f - Mathf.Abs(r - 14f)));
+        return Mathf.Max(Mathf.Max(box, cone), waves);
+    });
+
     /// <summary>X (close).</summary>
     public static Sprite CloseIcon => Badge("SusuCloseIcon", (x, y) =>
     {

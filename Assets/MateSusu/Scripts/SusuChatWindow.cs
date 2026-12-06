@@ -9,6 +9,8 @@ using UnityEngine.UI;
 /// The chat with Susu. A window in the app's own frame (cloned from the Alarm window, like Voices and AI):
 /// messages as bubbles - yours on the right, hers on the left - that scroll, and one row at the bottom with
 /// the text box, the microphone and send. The header has new chat, AI settings and close.
+/// Her reply shows up together with her voice (unless that is turned off in AI settings); each reply keeps its
+/// voice, and the speaker next to the bubble (or a click on the bubble) plays it again.
 /// It talks to Google Gemini and replaces the old chat panel, whose local model is never started:
 /// the radial "chat" slice and anything else that opens the old panel lands here.
 /// </summary>
@@ -25,6 +27,9 @@ public class SusuChatWindow : MonoBehaviour
     const float Margin = 18f, PadX = 18f, PadY = 12f, Gap = 12f, TopPad = 18f, FontSize = 23f, MaxBubble = 0.8f;
     // Bottom row and header buttons, in the window frame's units (650 x 950, origin at its centre)
     const float RowY = -390f, RowHeight = 84f, RoundButton = 62f, HeaderButton = 46f;
+    // Voice: the longest a reply is held back waiting for it, the replay button, how many voices are kept
+    const float VoiceWaitLimit = 25f, SpeakerSize = 34f;
+    const int MaxVoiceClips = 40;
 
     static readonly Color MineColor = new Color(0.47f, 0.37f, 0.98f, 0.92f);
     static readonly Color HersColor = new Color(1f, 1f, 1f, 0.11f);
@@ -33,6 +38,8 @@ public class SusuChatWindow : MonoBehaviour
     static readonly Color ListeningColor = new Color(1f, 0.3f, 0.36f, 1f);
     static readonly Color BusyColor = new Color(1f, 0.78f, 0.25f, 1f);
     static readonly Color IdleColor = new Color(1f, 1f, 1f, 0.9f);
+    static readonly Color SpeakerIdleColor = new Color(1f, 1f, 1f, 0.55f);
+    static readonly Color SpeakerPlayingColor = new Color(0.72f, 0.64f, 1f, 1f);
 
     const string Placeholder = "Message Susu...";
 
@@ -42,6 +49,14 @@ public class SusuChatWindow : MonoBehaviour
         public Image background;
         public TMP_Text text;
         public bool mine;
+
+        // Her replies only
+        public string spoken;       // the reply as written (audio tags included): what the voice reads
+        public string waitingText;  // the reply held back until her voice is ready...
+        public float revealBy;      // ...or until this time
+        public AudioClip clip;      // her voice for it, kept to play again
+        public bool loadingVoice;
+        public Image speaker;
     }
 
     GameObject window, oldPanel;
@@ -52,6 +67,9 @@ public class SusuChatWindow : MonoBehaviour
     Image micImage;
     Button sendButton;
     readonly List<Message> messages = new List<Message>();
+    readonly List<Message> voiced = new List<Message>(); // replies holding a clip, oldest first
+    Message lastReply, pulsing, playing;
+    int chatEpoch; // bumped by NewChat so late answers for a cleared chat are dropped
     bool busy, layoutDirty, stickToBottom;
     float nextRadialCheck, placeholderResetAt = -1f;
     Animator avatar;
@@ -78,6 +96,7 @@ public class SusuChatWindow : MonoBehaviour
         }
         SusuAiSettings.Changed -= UpdateEmptyHint;
         GeminiQuota.Reached -= OnQuotaReached;
+        ForgetVoices();
         if (Instance == this) Instance = null;
     }
 
@@ -110,6 +129,17 @@ public class SusuChatWindow : MonoBehaviour
             oldPanel.SetActive(false);
             if (!IsOpen) Toggle();
         }
+
+        // "..." breathes while she thinks and while her voice is being made.
+        if (pulsing != null)
+        {
+            if (pulsing.text == null) pulsing = null;
+            else pulsing.text.alpha = 0.55f + 0.35f * Mathf.Sin(Time.unscaledTime * 5f);
+        }
+
+        // Her voice is taking too long: show the reply anyway (the voice still plays if it arrives).
+        if (lastReply != null && lastReply.waitingText != null && lastReply.revealBy > 0f && Time.unscaledTime >= lastReply.revealBy)
+            Reveal(lastReply);
 
         if (placeholderResetAt > 0f && Time.unscaledTime >= placeholderResetAt)
         {
@@ -177,30 +207,71 @@ public class SusuChatWindow : MonoBehaviour
         var chat = SusuChat.Instance;
         Add(text, true);
         var reply = Add("...", false);
+        lastReply = pulsing = reply;
         stickToBottom = true;
 
         if (chat == null) { Fail(reply, "Chat is not available."); return true; }
 
         busy = true;
         sendButton.interactable = false;
-        SetTalking(true);
+        SetTalking(true); // kept while she thinks and while her voice plays
+        int epoch = chatEpoch;
+        bool streamText = !SusuAiSettings.WaitForVoice;
         chat.Chat(text, chat.BuildSystemPrompt(null),
-            partial => SetText(reply, SusuTTS.StripAudioTags(partial)),
-            full =>
-            {
-                SetText(reply, SusuTTS.StripAudioTags(full));
-                Done();
-                // Keep the talking animation while the voice plays.
-                var tts = SusuTTS.Instance;
-                if (tts == null || !tts.Speak(full, null, () => SetTalking(false))) SetTalking(false);
-            },
+            partial => { if (streamText && epoch == chatEpoch) SetText(reply, SusuTTS.StripAudioTags(partial)); },
+            full => { if (epoch == chatEpoch) OnReply(reply, full, streamText); },
             error =>
             {
+                if (epoch != chatEpoch) return;
                 Fail(reply, error);
                 Done();
                 SetTalking(false);
             });
         return true;
+    }
+
+    /// <summary>Her full reply arrived. With "show replies when her voice is ready" the text waits for the voice
+    /// (at most <see cref="VoiceWaitLimit"/> seconds) so both come together; otherwise the text is shown now.</summary>
+    void OnReply(Message reply, string full, bool streamed)
+    {
+        reply.spoken = full;
+        reply.waitingText = SusuTTS.StripAudioTags(full);
+        var tts = SusuTTS.Instance;
+        bool speak = tts != null && tts.WillSpeakReplies;
+        if (streamed || !speak) Reveal(reply);
+        else reply.revealBy = Time.unscaledTime + VoiceWaitLimit;
+
+        int epoch = chatEpoch;
+        bool voicing = speak && tts.Prepare(full,
+            clip =>
+            {
+                if (epoch != chatEpoch || reply.bubble == null) { Destroy(clip); return; }
+                Attach(reply, clip);
+                Reveal(reply);
+                if (reply == lastReply) PlayMessage(reply); // a late voice for an older reply is only kept
+            },
+            error =>
+            {
+                if (epoch != chatEpoch) return;
+                Reveal(reply);
+                if (!tts.IsSpeaking) SetTalking(false);
+            });
+        if (!voicing)
+        {
+            Reveal(reply);
+            SetTalking(false);
+        }
+    }
+
+    /// <summary>Shows a held-back reply, adds its replay button and lets the user send again.</summary>
+    void Reveal(Message m)
+    {
+        if (m == null || m.waitingText == null) return;
+        string text = m.waitingText;
+        m.waitingText = null;
+        SetText(m, text);
+        AddSpeaker(m);
+        Done();
     }
 
     void Done()
@@ -214,6 +285,114 @@ public class SusuChatWindow : MonoBehaviour
         bool quota = SusuChat.Instance != null && SusuChat.Instance.LastErrorWasQuota;
         if (m.background != null) m.background.color = quota ? WarningColor : ErrorColor;
         SetText(m, error);
+    }
+
+    // ---------- Her voice: play again ----------
+
+    /// <summary>Speaker at the bubble's lower-right corner; the bubble itself is clickable too.</summary>
+    void AddSpeaker(Message m)
+    {
+        if (m.speaker != null || m.bubble == null || string.IsNullOrEmpty(m.spoken)) return;
+        var button = SusuUi.IconButton(m.bubble, "Hear Again", SusuUi.SpeakerIcon, SpeakerSize, () => ToggleVoice(m));
+        var rect = (RectTransform)button.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
+        rect.pivot = new Vector2(0f, 0f);
+        rect.anchoredPosition = new Vector2(8f, 0f);
+        m.speaker = button.GetComponent<Image>();
+
+        m.background.raycastTarget = true;
+        var whole = m.bubble.gameObject.AddComponent<Button>();
+        whole.transition = Selectable.Transition.None;
+        whole.navigation = new Navigation { mode = Navigation.Mode.None };
+        whole.onClick.AddListener(() => ToggleVoice(m));
+        TintSpeaker(m);
+    }
+
+    void TintSpeaker(Message m)
+    {
+        if (m == null || m.speaker == null) return;
+        m.speaker.color = m.loadingVoice ? BusyColor : playing == m ? SpeakerPlayingColor : SpeakerIdleColor;
+    }
+
+    /// <summary>Click on a reply: stops it if it is the one playing, else plays its voice (made now if it has none
+    /// yet, e.g. replies sent while the voice was off).</summary>
+    void ToggleVoice(Message m)
+    {
+        var tts = SusuTTS.Instance;
+        if (tts == null || m.bubble == null) return;
+        if (playing == m && tts.IsSpeaking) { tts.StopPlayback(); return; }
+        if (m.clip != null) { PlayMessage(m); return; }
+        if (m.loadingVoice) return;
+
+        int epoch = chatEpoch;
+        m.loadingVoice = true;
+        bool started = tts.Prepare(m.spoken,
+            clip =>
+            {
+                if (epoch != chatEpoch || m.bubble == null) { Destroy(clip); return; }
+                m.loadingVoice = false;
+                Attach(m, clip);
+                PlayMessage(m);
+            },
+            error =>
+            {
+                if (epoch != chatEpoch) return;
+                m.loadingVoice = false;
+                TintSpeaker(m);
+                if (error != SusuTTS.Cancelled) Flash("Could not make her voice this time.");
+            });
+        if (!started)
+        {
+            m.loadingVoice = false;
+            Flash("Add an ElevenLabs or Gemini key in AI settings to hear Susu.");
+        }
+        TintSpeaker(m);
+    }
+
+    void PlayMessage(Message m)
+    {
+        var tts = SusuTTS.Instance;
+        if (tts == null || m.clip == null) return;
+        if (SusuState.InCustomDance) { Flash("Susu is dancing - she will talk after the dance."); return; }
+        var before = playing;
+        playing = m;
+        TintSpeaker(before);
+        TintSpeaker(m);
+        tts.PlayClip(m.clip, null, () =>
+        {
+            if (playing == m) playing = null;
+            TintSpeaker(m);
+            if (!tts.IsSpeaking) SetTalking(false);
+        });
+    }
+
+    /// <summary>Keeps the clip with its reply. Only the latest <see cref="MaxVoiceClips"/> are kept in memory;
+    /// an older reply makes its voice again when clicked.</summary>
+    void Attach(Message m, AudioClip clip)
+    {
+        if (m.clip != null && m.clip != clip) Destroy(m.clip);
+        m.clip = clip;
+        voiced.Remove(m);
+        voiced.Add(m);
+        while (voiced.Count > MaxVoiceClips)
+        {
+            int i = voiced[0] == playing ? 1 : 0;
+            var old = voiced[i];
+            voiced.RemoveAt(i);
+            if (old.clip != null) Destroy(old.clip);
+            old.clip = null;
+        }
+    }
+
+    void ForgetVoices()
+    {
+        foreach (var m in voiced)
+        {
+            if (m.clip != null) Destroy(m.clip);
+            m.clip = null;
+        }
+        voiced.Clear();
+        playing = null;
     }
 
     /// <summary>Gemini voice or microphone ran out of free quota: tell the user in the chat (the chat's own quota
@@ -235,9 +414,12 @@ public class SusuChatWindow : MonoBehaviour
             SusuChat.Instance.Cancel();
             SusuChat.Instance.ClearHistory();
         }
+        chatEpoch++;
         if (SusuTTS.Instance != null) SusuTTS.Instance.Stop();
+        ForgetVoices();
         foreach (var m in messages) if (m.bubble != null) Destroy(m.bubble.gameObject);
         messages.Clear();
+        lastReply = pulsing = null;
         Done();
         SetTalking(false);
         UpdateEmptyHint();
@@ -302,6 +484,7 @@ public class SusuChatWindow : MonoBehaviour
         if (m == null || m.text == null) return;
         // Follow the reply as it grows only when the user has not scrolled up to read something.
         stickToBottom = scroll == null || scroll.verticalNormalizedPosition <= 0.02f || content.rect.height <= ((RectTransform)scroll.transform).rect.height;
+        if (pulsing == m) { pulsing = null; m.text.alpha = 1f; }
         m.text.text = string.IsNullOrEmpty(text) ? "..." : text;
         layoutDirty = true;
     }

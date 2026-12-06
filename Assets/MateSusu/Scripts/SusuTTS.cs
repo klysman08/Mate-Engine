@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -62,7 +63,7 @@ public class SusuTTS : MonoBehaviour
     string GeminiKey => SusuAiSettings.GeminiKey;
 
     AudioSource source;
-    UnityWebRequest current;
+    readonly List<UnityWebRequest> pending = new List<UnityWebRequest>(); // speech being generated
     readonly float[] window = new float[256];
     float mouth;
     bool geminiLegacyShape; // older TTS request shape, used after the current one is refused
@@ -135,9 +136,18 @@ public class SusuTTS : MonoBehaviour
             Debug.Log($"[SusuTTS] Chat voice now {provider} '{(provider == Provider.ElevenLabs ? elevenModel : geminiModel + " / " + geminiVoice)}'");
     }
 
+    /// <summary>Stops what she is saying and cancels any speech still being generated (its caller gets onError).</summary>
     public void Stop()
     {
-        if (current != null) { current.Abort(); current = null; }
+        var requests = pending.ToArray();
+        pending.Clear();
+        foreach (var r in requests) r.Abort();
+        StopPlayback();
+    }
+
+    /// <summary>Stops the clip now playing; speech still being generated keeps going.</summary>
+    public void StopPlayback()
+    {
         if (source != null) source.Stop();
     }
 
@@ -148,6 +158,9 @@ public class SusuTTS : MonoBehaviour
     }
 
     public bool HasApiKey => !string.IsNullOrEmpty(provider == Provider.ElevenLabs ? ElevenKey : GeminiKey);
+
+    /// <summary>True when a chat reply would be read aloud right now (voice on, key, no custom dance).</summary>
+    public bool WillSpeakReplies => speakReplies && HasApiKey && !SusuState.InCustomDance;
 
     const string VolumePref = "MateSusu.VoiceVolume";
 
@@ -167,13 +180,30 @@ public class SusuTTS : MonoBehaviour
     /// Returns false when nothing will be spoken (voice off, no key, empty text, custom dance): onFinished is then never called.</summary>
     public bool Speak(string text, Action onStarted = null, Action onFinished = null)
     {
-        if (!speakReplies || !HasApiKey || SusuState.InCustomDance) return false;
+        if (!WillSpeakReplies || CleanForSpeech(text).Length == 0) return false;
+        Stop();
+        return Prepare(text,
+            clip => PlayClip(clip, onStarted, onFinished, true),
+            error => onFinished?.Invoke()); // no voice this time: still let the caller finish
+    }
+
+    /// <summary>Generates speech for the text without playing it; the caller owns the clip (play it with
+    /// <see cref="PlayClip"/>, Destroy it when no longer needed). Works even when spoken replies are off.
+    /// Returns false when nothing will be generated (no key, nothing to say): no callback is called then.
+    /// Otherwise exactly one of onReady / onError is called, also when the request is cancelled by <see cref="Stop"/>.</summary>
+    public bool Prepare(string text, Action<AudioClip> onReady, Action<string> onError)
+    {
+        if (!HasApiKey) return false;
         text = CleanForSpeech(text);
         if (text.Length == 0) return false;
-        Stop();
         Synthesize(text, IsMostlyJapanese(text), null,
-            (pcm, rate) => PlayClip(PcmToClip(pcm, rate), onStarted, onFinished, true),
-            error => onFinished?.Invoke()); // no voice this time: still let the caller finish
+            (pcm, rate) =>
+            {
+                var clip = PcmToClip(pcm, rate);
+                if (clip != null) onReady?.Invoke(clip);
+                else onError?.Invoke("TTS returned no audio");
+            },
+            onError);
         return true;
     }
 
@@ -218,15 +248,14 @@ public class SusuTTS : MonoBehaviour
 
     IEnumerator ElevenRoutine(UnityWebRequest req, Action<byte[], int> onDone, Action<string> onError)
     {
-        current = req;
+        pending.Add(req);
         yield return req.SendWebRequest();
-        bool aborted = current != req;
-        if (!aborted) current = null;
+        bool aborted = !pending.Remove(req);
 
         byte[] pcm = null;
         try
         {
-            if (aborted) yield break;
+            if (aborted) { onError?.Invoke(Cancelled); yield break; }
             if (req.result != UnityWebRequest.Result.Success)
             {
                 string err = $"TTS failed ({req.responseCode}): {req.downloadHandler.text}";
@@ -258,17 +287,16 @@ public class SusuTTS : MonoBehaviour
             req.SetRequestHeader("Content-Type", "application/json");
             req.SetRequestHeader("x-goog-api-key", GeminiKey);
 
-            current = req;
+            pending.Add(req);
             yield return req.SendWebRequest();
-            bool aborted = current != req;
-            if (!aborted) current = null;
+            bool aborted = !pending.Remove(req);
 
             string answer;
             long code;
             bool ok;
             try
             {
-                if (aborted) yield break;
+                if (aborted) { onError?.Invoke(Cancelled); yield break; }
                 answer = req.downloadHandler.text;
                 code = req.responseCode;
                 ok = req.result == UnityWebRequest.Result.Success;
@@ -332,6 +360,9 @@ public class SusuTTS : MonoBehaviour
         json.Append(",\"responseFormat\":{\"audio\":{\"mimeType\":\"AUDIO_L16\",\"sampleRate\":").Append(GeminiSampleRate).Append("}}}}");
         return json.ToString();
     }
+
+    /// <summary>The error text given to a caller whose speech was cancelled by <see cref="Stop"/>.</summary>
+    public const string Cancelled = "cancelled";
 
     static string Short(string s) => string.IsNullOrEmpty(s) ? "" : s.Length > 300 ? s.Substring(0, 300) : s;
 

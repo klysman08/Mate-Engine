@@ -60,6 +60,8 @@ public class SusuChat : MonoBehaviour
         string basePrompt = persona != null ? persona.text.Trim() : fallbackPrompt;
         string rule = LanguageRule(SusuAiSettings.ReplyLanguage);
         string prompt = string.IsNullOrWhiteSpace(basePrompt) ? rule : basePrompt + "\n\nLanguage:\n- " + rule;
+        string profile = SusuAiSettings.UserProfilePrompt();
+        if (profile.Length > 0) prompt += "\n\n" + profile;
         var tts = SusuTTS.Instance;
         if (tts != null && tts.speakReplies && tts.UsesAudioTags) prompt += "\n\n" + VoiceRule;
         return prompt;
