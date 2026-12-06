@@ -171,6 +171,7 @@ public partial class SusuAnime : MonoBehaviour
             return;
         }
         if (state.user.Length == 0) return;
+        WatchLogin();
 
         long now = Now;
         if (!checking && now >= Math.Max(state.lastCheck + (long)(checkMinutes * 60f), state.retryAt))
@@ -208,9 +209,22 @@ public partial class SusuAnime : MonoBehaviour
         StatusChanged?.Invoke();
         try
         {
-            // 1. The Watching list
+            // 1. The Watching list: through the API when logged in as this user (private lists too), else load.json
             var items = new List<MalItem>();
-            for (int offset = 0; ; offset += ListPage)
+            bool fromApi = false;
+            if (UseApi)
+            {
+                var res = new ListResult();
+                yield return FetchApiList("watching", items, res);
+                if (user != state.user) yield break;
+                fromApi = res.ok;
+                if (!fromApi)
+                {
+                    Debug.LogWarning($"[SusuAnime] API list failed ({res.code} {res.error}); reading the public list.");
+                    items.Clear();
+                }
+            }
+            for (int offset = 0; !fromApi; offset += ListPage)
             {
                 var r = new Reply();
                 yield return Get(string.Format(ListUrl, UnityWebRequest.EscapeURL(user), offset), r);
@@ -247,8 +261,8 @@ public partial class SusuAnime : MonoBehaviour
             if (SusuAiSettings.MalNews) yield return CheckNews(user, news);
             if (user != state.user) yield break;
 
-            Finish(string.Format("Checked at {0:HH:mm} - {1} anime watching - next check {2:HH:mm}",
-                DateTime.Now, state.entries.Count, DateTime.Now.AddMinutes(checkMinutes)), false);
+            Finish(string.Format("Checked at {0:HH:mm} - {1} anime watching{3} - next check {2:HH:mm}",
+                DateTime.Now, state.entries.Count, DateTime.Now.AddMinutes(checkMinutes), fromApi ? " (logged in)" : ""), false);
             if (news.Count > 0) yield return SummarizeNews(user, news);
             if (user != state.user) yield break;
             ReportNews(news);
@@ -436,7 +450,14 @@ public partial class SusuAnime : MonoBehaviour
         if (state.notices.Count > 40) state.notices.RemoveRange(0, state.notices.Count - 40);
         Save();
         Debug.Log("[SusuAnime] " + n.text);
-        if (SusuChatWindow.Instance != null) SusuChatWindow.Instance.AddNotice(ChatText(n), n.url, n.image);
+        var handle = SusuChatWindow.Instance != null ? SusuChatWindow.Instance.AddNotice(ChatText(n), n.url, n.image) : null;
+        // Logged in: a new episode can be marked as watched right from its notice.
+        if (handle != null && n.kind == Kind.Episode && CanUpdateList)
+        {
+            var e = state.entries.Find(x => x.id == n.animeId);
+            int ep = n.episode;
+            if (e != null && e.watched < ep) handle.SetAction($"MARK EP {ep} WATCHED", h => MarkWatched(e.id, ep, h));
+        }
         NoticeAdded?.Invoke(n);
     }
 
@@ -500,13 +521,16 @@ public partial class SusuAnime : MonoBehaviour
     {
         if (state.user.Length == 0 || state.user != currentUser || state.entries.Count == 0) return "";
         bool ja = SusuAiSettings.ReplyLanguage == "ja";
+        bool ids = CanUpdateList; // ids let her name the anime when she updates the list
         var sb = new StringBuilder("Anime they are watching (from their MyAnimeList list. Bring it up only when it fits; " +
                                    "do not recite the list unprompted):");
         int shown = 0;
         foreach (var e in state.entries)
         {
             if (shown++ >= 20) break;
-            sb.Append("\n- ").Append(ja && !string.IsNullOrEmpty(e.titleNative) ? e.titleNative : DisplayTitle(e))
+            sb.Append("\n- ");
+            if (ids) sb.Append("[id ").Append(e.id).Append("] ");
+            sb.Append(ja && !string.IsNullOrEmpty(e.titleNative) ? e.titleNative : DisplayTitle(e))
               .Append(": watched ").Append(e.watched);
             if (e.total > 0) sb.Append(" of ").Append(e.total);
             sb.Append(" episodes");
@@ -515,6 +539,17 @@ public partial class SusuAnime : MonoBehaviour
             if (e.nextEp > 0 && e.nextAt > 0)
                 sb.Append(", episode ").Append(e.nextEp).Append(" airs ")
                   .Append(DateTimeOffset.FromUnixTimeSeconds(e.nextAt).ToLocalTime().ToString("ddd HH:mm", CultureInfo.InvariantCulture));
+        }
+        if (ids)
+        {
+            if (state.entries.Count > 20)
+            {
+                sb.Append("\nAlso on their Watching list (id: title, watched/total):");
+                foreach (var e in state.entries.Skip(20).Take(150))
+                    sb.Append("\n- ").Append(e.id).Append(": ").Append(DisplayTitle(e)).Append(", ").Append(e.watched)
+                      .Append('/').Append(e.total > 0 ? e.total.ToString(CultureInfo.InvariantCulture) : "?");
+            }
+            sb.Append('\n').Append(ListRule);
         }
 
         if (!string.IsNullOrEmpty(state.word) && state.wordDay == Today)

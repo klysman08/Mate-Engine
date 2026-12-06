@@ -16,7 +16,7 @@ using UnityEngine;
 /// </summary>
 public static class SusuReleaseBuild
 {
-    public const string Version = "1.2.0";
+    public const string Version = "2.0.0";
     const string ExeName = "MateSusu.exe";
 
     [MenuItem("Tools/MateSusu/Build Windows Release")]
@@ -99,6 +99,8 @@ public static class SusuReleaseBuild
             "Chat needs a free Gemini API key from https://aistudio.google.com/apikey : open the AI slice of the radial\r\n" +
             "menu and paste it. Susu's voice in chat uses ElevenLabs (paste an ElevenLabs key) or, if you choose it, Gemini.\r\n" +
             "Keys are stored encrypted for your Windows user. Models in the SusuModels folder appear in the Models menu.\r\n" +
+            "Anime: paste your MyAnimeList profile link in the AI window and Susu tells you about new episodes, news and\r\n" +
+            "seasons; LOG IN there for private lists and to mark episodes as watched.\r\n" +
             "Optional: rename env.example.txt to .env next to MateSusu.exe to configure everything in a file.\r\n\r\n" +
             "Source code and licence: https://github.com/klysman08/Mate-Engine\r\n" +
             "Based on Mate Engine by shinyflvre: https://github.com/shinyflvre/Mate-Engine\r\n");

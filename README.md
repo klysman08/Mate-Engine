@@ -2,7 +2,7 @@
 
 **MateSusu** turns the [Mate Engine](https://github.com/shinyflvre/Mate-Engine) desktop pet into **Susu**, a little
 companion who lives on your screen, talks in Japanese with a real voice, chats with you through Google Gemini,
-listens to your microphone and moves with ready-made animations.
+listens to your microphone, moves with ready-made animations and follows your anime on **MyAnimeList**.
 
 Susu is the study buddy from **[Susume Nihongo](https://susumenihongo.app/)** (進め日本語), the free Japanese learning
 app. MateSusu brings her to your desktop: she keeps you company while you work, teaches you a phrase, quizzes you,
@@ -17,6 +17,16 @@ below this section is the original Mate Engine README.
 | ![Chat window](docs/matesusu/chat.png) | ![AI settings window](docs/matesusu/ai-settings.png) |
 | **Voices** | **Auto-talk text over her head** |
 | ![Voices window](docs/matesusu/voices.png) | ![Japanese text over Susu's head](docs/matesusu/balloon.png) |
+
+### What's new in 2.0
+
+- **Susu follows your anime** on MyAnimeList: new episodes, news with short Gemini summaries, new seasons, an anime
+  word of the day and a Sunday summary, in the chat with the anime's cover and, if you like, out loud.
+- **Log in to MyAnimeList** (optional) for private lists and to **mark episodes as watched**, from a button on the
+  notice or just by telling Susu in the chat, always with an *UNDO*.
+- **About me**: tell Susu your name, your Japanese level and a little about yourself, and her replies become personal.
+- **Text and voice together**: in the chat her reply shows up when her voice is ready, and every reply can be played
+  again with a click.
 
 ### Your Japanese study buddy
 
@@ -55,23 +65,9 @@ below this section is the original Mate Engine README.
   a choice of Gemini voices.
 - Set the language Susu replies in and the language you speak into the microphone.
 - Switch spoken replies, the text over her head and idle motions on or off.
-- **About me**: your name, your Japanese level and a few words about you, so Susu's replies are personal.
-
-**MyAnimeList** (radial menu → *AI* → *MyAnimeList profile*)
-- Paste your profile link (`https://myanimelist.net/profile/yourname`); your anime list must be public. No login or
-  API key.
-- While the app is open, Susu reads your *Watching* list every hour and tells you when a **new episode** airs (air
-  times from AniList) and when MyAnimeList has **news** on those anime, over her head and with a short spoken line.
-- Every episode and news item also lands in the chat; click it to open it on MyAnimeList.
-- Choose how many announcements per day (1, 3, 5 or 10), episodes and/or news, voice on or off, and quiet nights
-  (23:00–08:00). Anything over the limit or at night still goes to the chat.
-- Susu knows what you are watching, so you can just ask her "how is the anime going?".
-- **News summaries**: Gemini reads each article and Susu tells you what matters in a sentence or two.
-- **New seasons**: once a day she looks up the sequels of what you watched or finished (AniList) and tells you
-  when a new season is announced or starts airing.
-- **Anime word of the day**: a Japanese word tied to one of your anime, with reading, meaning and an example.
-- **Weekly summary** on Sundays: new episodes, what is waiting for you, news, coming seasons and next week's episodes.
-- Episodes, news and words show up in the chat with the **anime's cover**.
+- **About me**: your name, your Japanese level (starting, N5, N4, N3+) and a few words about you (what you like,
+  why you study Japanese), so Susu's replies are personal and pitched at your level.
+- **Show replies when her voice is ready** (on by default), or let the text stream in as it is written.
 
 **Motions**
 - Ready-made humanoid clips (KAWAII ANIMATIONS 100, Rokoko mocap, Quaternius UAL2, EmoteBox) played on top of the
@@ -84,6 +80,38 @@ below this section is the original Mate Engine README.
 **Models** (radial menu → *Settings* → *Models*)
 - Every VRM in the `SusuModels` folder shows up ready in the Models menu on first launch.
 
+### Anime companion (MyAnimeList)
+
+Radial menu → *AI* → *MyAnimeList profile*. Paste your profile link (`https://myanimelist.net/profile/yourname`) and
+Susu starts following the anime you are watching. A public list needs no login and no key.
+
+**What she tells you**
+- **New episodes**: while the app is open she reads your *Watching* list every hour and tells you when a new episode
+  airs (air times from AniList), with how many are waiting for you.
+- **News** on the anime you watch, from MyAnimeList, with a **Gemini summary** of what matters in a sentence or two.
+- **New seasons**: once a day she looks up the sequels of what you watched or finished (AniList) and tells you when a
+  new season is announced or starts airing.
+- **Anime word of the day**: a Japanese word tied to one of your anime, with reading, meaning and an example.
+- **Weekly summary** on Sundays: new episodes, what is waiting for you, news, coming seasons and next week's episodes.
+
+**How she tells you**
+- Over her head and with a short spoken line, and always in the chat with the **anime's cover**; click a notice to
+  open it on MyAnimeList.
+- Choose how many announcements per day (1, 3, 5 or 10), which kinds, voice on or off, and quiet nights
+  (23:00–08:00). Anything over the limit or at night still goes to the chat.
+- Susu knows what you are watching, so you can just ask her "how is the anime going?" or "what should I watch next?".
+
+**Log in to MyAnimeList** (optional, *LOG IN* under the profile link)
+- Your browser opens MyAnimeList; click *Allow* and you are back in the app. Your password is typed only on
+  myanimelist.net, and the login stays on this PC, encrypted for your Windows user. *LOG OUT* forgets it.
+- Susu then reads your list through the official API, so a **private list** works too.
+- She can **mark episodes as watched**: with the *MARK EP 5 WATCHED* button on a new-episode notice, or just by telling
+  her in the chat ("I just watched episode 5 of Frieren", "I'm caught up with Dandadan"). Every change shows up in the
+  chat with an *UNDO* button, and the last episode marks the anime as completed.
+- MateSusu ships with its own MyAnimeList API Client ID, so logging in just works. To use your own instead:
+  https://myanimelist.net/apiconfig → *Create ID*, App Type **other**, App Redirect URL
+  **`http://localhost:53917/matesusu/mal/`**, then put its Client ID in `.env` as `MAL_CLIENT_ID`.
+
 ### Setup
 
 1. Download the zip from [Releases](https://github.com/klysman08/Mate-Engine/releases/latest), unzip it and run `MateSusu.exe`.
@@ -92,7 +120,9 @@ below this section is the original Mate Engine README.
      and microphone. If you already use Susume Nihongo with Gemini, it is the same key.
    - [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) — Susu's own voice in chat and microphone transcription.
    The pre-recorded voice lines work without any key.
-3. Optional: rename `env.example.txt` to `.env` next to the exe to set everything in a file (see [`.env.example`](.env.example)).
+3. Still in **AI**: fill in **About me**, and paste your **MyAnimeList** profile link (and *LOG IN* if you want
+   private lists and episode marking).
+4. Optional: rename `env.example.txt` to `.env` next to the exe to set everything in a file (see [`.env.example`](.env.example)).
 
 ### Building from source
 

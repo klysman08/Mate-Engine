@@ -45,6 +45,7 @@ public class SusuAiMenu : MonoBehaviour
     void OnDestroy()
     {
         if (SusuAnime.Instance != null) SusuAnime.Instance.StatusChanged -= Refresh;
+        if (SusuMalAuth.Instance != null) SusuMalAuth.Instance.Changed -= Refresh;
     }
 
     IEnumerator Start()
@@ -264,7 +265,20 @@ public class SusuAiMenu : MonoBehaviour
         y = Section(title, content, "MYANIMELIST PROFILE", y, width);
         y = TextField(content, y, "MAL Profile", "Paste your link: myanimelist.net/profile/yourname", false, RowHeight, 200,
             () => SusuAiSettings.MalProfile, v => SusuAiSettings.MalProfile = v);
-        y = AnimeStatus(title, buttonTemplate, content, y);
+        y = StatusRow(title, buttonTemplate, content, y, "MAL Status",
+            () => SusuAnime.Instance != null ? SusuAnime.Instance.Status : "",
+            () => "CHECK NOW", () => SusuAnime.Instance?.CheckNow());
+        y = StatusRow(title, buttonTemplate, content, y, "MAL Login",
+            () => SusuMalAuth.Instance != null ? SusuMalAuth.Instance.Status : "",
+            () => SusuMalAuth.Instance == null ? "LOG IN" : SusuMalAuth.Instance.LoggedIn ? "LOG OUT" : SusuMalAuth.Instance.Busy ? "CANCEL" : "LOG IN",
+            () =>
+            {
+                var auth = SusuMalAuth.Instance;
+                if (auth == null) return;
+                if (auth.LoggedIn) auth.Logout();
+                else if (auth.Busy) auth.CancelLogin();
+                else auth.Login();
+            });
 
         y = Section(title, content, "ANIME ANNOUNCEMENTS PER DAY", y, width);
         y = Choice(buttonTemplate, content, y,
@@ -284,6 +298,7 @@ public class SusuAiMenu : MonoBehaviour
         }
 
         if (SusuAnime.Instance != null) SusuAnime.Instance.StatusChanged += Refresh;
+        if (SusuMalAuth.Instance != null) SusuMalAuth.Instance.Changed += Refresh;
 
         content.sizeDelta = new Vector2(content.sizeDelta.x, y + TopPadding);
 
@@ -416,14 +431,16 @@ public class SusuAiMenu : MonoBehaviour
         return y + height + RowGap;
     }
 
-    /// <summary>What the MyAnimeList companion is doing ("Checked at 14:05 - 8 anime watching") and a CHECK NOW button.</summary>
-    float AnimeStatus(TMP_Text titleTemplate, RectTransform buttonTemplate, RectTransform content, float y)
+    /// <summary>A status line with a button on its right: what the MyAnimeList companion is doing ("Checked at
+    /// 14:05 - 8 anime watching") with CHECK NOW, or the login with LOG IN / LOG OUT.</summary>
+    float StatusRow(TMP_Text titleTemplate, RectTransform buttonTemplate, RectTransform content, float y, string name,
+        System.Func<string> status, System.Func<string> buttonText, System.Action onClick)
     {
         const float buttonWidth = 170f, gap = 10f;
         float labelWidth = RowWidth - buttonWidth - gap;
 
         var go = Instantiate(titleTemplate.gameObject, content);
-        go.name = "MAL Status";
+        go.name = name;
         var rect = (RectTransform)go.transform;
         rect.localScale = Vector3.one;
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
@@ -442,15 +459,19 @@ public class SusuAiMenu : MonoBehaviour
         label.alpha = 0.7f;
 
         var button = (RectTransform)Instantiate(buttonTemplate.gameObject, content).transform;
-        button.name = "MAL Check Now";
+        button.name = name + " Button";
         button.anchorMin = button.anchorMax = new Vector2(0.5f, 1f);
         button.pivot = new Vector2(0.5f, 0.5f);
         button.sizeDelta = new Vector2(buttonWidth, RowHeight);
         button.anchoredPosition = new Vector2(RowWidth * 0.5f - buttonWidth * 0.5f, -(y + RowHeight * 0.5f));
-        var buttonLabel = SusuVoicesMenu.Rebind(button, "CHECK NOW", () => SusuAnime.Instance?.CheckNow());
+        var buttonLabel = SusuVoicesMenu.Rebind(button, buttonText(), () => onClick());
         if (buttonLabel != null) buttonLabel.textWrappingMode = TextWrappingModes.NoWrap;
 
-        refreshers.Add(() => label.text = SusuAnime.Instance != null ? SusuAnime.Instance.Status : "");
+        refreshers.Add(() =>
+        {
+            label.text = status();
+            if (buttonLabel != null) buttonLabel.text = buttonText();
+        });
         return y + RowHeight + RowGap;
     }
 

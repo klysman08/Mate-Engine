@@ -32,6 +32,7 @@ public static class MateSusuBootstrap
         Root.AddComponent<SusuAiMenu>();
         Root.AddComponent<SusuChatWindow>();
         Root.AddComponent<SusuModels>();
+        Root.AddComponent<SusuMalAuth>();
         Root.AddComponent<SusuAnime>();
     }
 }

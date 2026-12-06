@@ -217,7 +217,16 @@ public partial class SusuAnime
 
         // 1. Everything on the user's list, to know what they already have.
         var all = new List<MalItem>();
-        for (int offset = 0; offset <= 6000; offset += ListPage)
+        bool fromApi = false;
+        if (UseApi)
+        {
+            var res = new ListResult();
+            yield return FetchApiList(null, all, res);
+            if (user != state.user) yield break;
+            fromApi = res.ok;
+            if (!fromApi) all.Clear();
+        }
+        for (int offset = 0; !fromApi && offset <= 6000; offset += ListPage)
         {
             var r = new Reply();
             yield return Get(string.Format(AllListUrl, UnityWebRequest.EscapeURL(user), offset), r);

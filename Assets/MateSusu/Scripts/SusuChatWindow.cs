@@ -34,6 +34,8 @@ public class SusuChatWindow : MonoBehaviour
     const int MaxVoiceClips = 40;
     // Anime cover inside notice bubbles (MyAnimeList covers are 192 x 272)
     const float CoverW = 72f, CoverH = 102f, CoverGap = 14f;
+    // Action button inside notice bubbles (MARK EP 5 WATCHED, UNDO), at the bottom right
+    const float ActionH = 40f, ActionGap = 10f, ActionPadX = 16f, ActionFont = 17f;
 
     static readonly Color MineColor = new Color(0.47f, 0.37f, 0.98f, 0.92f);
     static readonly Color HersColor = new Color(1f, 1f, 1f, 0.11f);
@@ -45,6 +47,7 @@ public class SusuChatWindow : MonoBehaviour
     static readonly Color IdleColor = new Color(1f, 1f, 1f, 0.9f);
     static readonly Color SpeakerIdleColor = new Color(1f, 1f, 1f, 0.55f);
     static readonly Color SpeakerPlayingColor = new Color(0.72f, 0.64f, 1f, 1f);
+    static readonly Color ActionColor = new Color(0.47f, 0.37f, 0.98f, 0.95f);
 
     const string Placeholder = "Message Susu...";
 
@@ -63,7 +66,35 @@ public class SusuChatWindow : MonoBehaviour
         public bool loadingVoice;
         public Image speaker;
 
-        public RectTransform cover; // notices only: the anime's cover, left of the text
+        // Notices only
+        public RectTransform cover; // the anime's cover, left of the text
+        public string body;         // the text without the "click to open" line
+        public bool link;
+        public RectTransform action;
+        public TMP_Text actionLabel;
+        public Button actionButton;
+        public NoticeHandle handle;
+    }
+
+    /// <summary>A notice in the chat, to change its text or its action button later (MARK AS WATCHED, then UNDO).
+    /// Does nothing once the notice is gone (new chat).</summary>
+    public sealed class NoticeHandle
+    {
+        readonly Func<string> getText;
+        readonly Action<string> setText;
+        readonly Action<string, Action<NoticeHandle>> setAction;
+
+        internal NoticeHandle(Func<string> getText, Action<string> setText, Action<string, Action<NoticeHandle>> setAction)
+        {
+            this.getText = getText;
+            this.setText = setText;
+            this.setAction = setAction;
+        }
+
+        public string Text => getText();
+        public void SetText(string text) => setText(text);
+        /// <summary>label null removes the button; onClick null shows it greyed out (e.g. "SAVING...").</summary>
+        public void SetAction(string label, Action<NoticeHandle> onClick) => setAction(label, onClick);
     }
 
     static readonly Dictionary<string, Texture2D> covers = new Dictionary<string, Texture2D>();
@@ -227,7 +258,7 @@ public class SusuChatWindow : MonoBehaviour
         int epoch = chatEpoch;
         bool streamText = !SusuAiSettings.WaitForVoice;
         chat.Chat(text, chat.BuildSystemPrompt(null),
-            partial => { if (streamText && epoch == chatEpoch) SetText(reply, SusuTTS.StripAudioTags(partial)); },
+            partial => { if (streamText && epoch == chatEpoch) SetText(reply, SusuTTS.StripAudioTags(SusuAnime.StripMarkers(partial))); },
             full => { if (epoch == chatEpoch) OnReply(reply, full, streamText); },
             error =>
             {
@@ -243,6 +274,9 @@ public class SusuChatWindow : MonoBehaviour
     /// (at most <see cref="VoiceWaitLimit"/> seconds) so both come together; otherwise the text is shown now.</summary>
     void OnReply(Message reply, string full, bool streamed)
     {
+        // "{{watched:ID:N}}": she understood that the user watched an episode; update MyAnimeList and hide the marker.
+        if (SusuAnime.Instance != null) SusuAnime.Instance.ApplyMarkers(full);
+        full = SusuAnime.StripMarkers(full);
         reply.spoken = full;
         reply.waitingText = SusuTTS.StripAudioTags(full);
         var tts = SusuTTS.Instance;
@@ -416,12 +450,18 @@ public class SusuChatWindow : MonoBehaviour
     }
 
     /// <summary>A notice from another feature (a new anime episode, anime news) on her side of the chat, in its own
-    /// colour; a click opens its link in the browser.</summary>
-    public void AddNotice(string text, string url, string imageUrl = null)
+    /// colour; a click opens its link in the browser. The handle changes it later (null when the chat is not built).</summary>
+    public NoticeHandle AddNotice(string text, string url, string imageUrl = null)
     {
-        if (window == null || string.IsNullOrEmpty(text)) return;
+        if (window == null || string.IsNullOrEmpty(text)) return null;
         bool link = !string.IsNullOrEmpty(url);
-        var m = Add(link ? text + "\nClick to open on MyAnimeList" : text, false);
+        var m = Add(NoticeText(text, link), false);
+        m.body = text;
+        m.link = link;
+        m.handle = new NoticeHandle(
+            () => m.body,
+            t => { if (m.bubble == null) return; m.body = t; SetText(m, NoticeText(t, m.link)); stickToBottom = true; },
+            (label, onClick) => SetAction(m, label, onClick));
         if (m.background != null) m.background.color = NoticeColor;
         if (!string.IsNullOrEmpty(imageUrl)) AddCover(m, imageUrl);
         if (link)
@@ -433,6 +473,89 @@ public class SusuChatWindow : MonoBehaviour
             button.onClick.AddListener(() => Application.OpenURL(url));
         }
         stickToBottom = true;
+        return m.handle;
+    }
+
+    static string NoticeText(string body, bool link) => link ? body + "\nClick to open on MyAnimeList" : body;
+
+    /// <summary>The notice's button at the bubble's lower right (label null removes it).</summary>
+    void SetAction(Message m, string label, Action<NoticeHandle> onClick)
+    {
+        if (m.bubble == null) return;
+        if (string.IsNullOrEmpty(label))
+        {
+            if (m.action != null) Destroy(m.action.gameObject);
+            m.action = null;
+            m.actionLabel = null;
+            m.actionButton = null;
+        }
+        else
+        {
+            if (m.action == null) BuildAction(m);
+            m.actionLabel.text = label;
+            m.actionButton.interactable = onClick != null;
+            m.actionButton.onClick.RemoveAllListeners();
+            if (onClick != null) m.actionButton.onClick.AddListener(() => onClick(m.handle));
+        }
+        UpdateTextInset(m);
+        stickToBottom = true;
+        layoutDirty = true;
+    }
+
+    void BuildAction(Message m)
+    {
+        var go = new GameObject("Action", typeof(RectTransform));
+        go.transform.SetParent(m.bubble, false);
+        go.layer = m.bubble.gameObject.layer;
+        var rect = (RectTransform)go.transform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 0f);
+        rect.anchoredPosition = new Vector2(-PadX, PadY);
+        rect.sizeDelta = new Vector2(120f, ActionH);
+        var bg = go.AddComponent<Image>();
+        bg.sprite = SusuUi.Rounded(12);
+        bg.type = Image.Type.Sliced;
+        bg.color = Color.white;
+        var button = go.AddComponent<Button>();
+        button.targetGraphic = bg;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        var colors = button.colors;
+        colors.normalColor = ActionColor;
+        colors.highlightedColor = colors.selectedColor = new Color(0.6f, 0.52f, 1f, 1f);
+        colors.pressedColor = new Color(0.38f, 0.3f, 0.85f, 1f);
+        colors.disabledColor = new Color(1f, 1f, 1f, 0.18f);
+        colors.fadeDuration = 0.08f;
+        button.colors = colors;
+
+        var labelGo = new GameObject("Label", typeof(RectTransform));
+        labelGo.transform.SetParent(go.transform, false);
+        labelGo.layer = go.layer;
+        var lr = (RectTransform)labelGo.transform;
+        lr.anchorMin = Vector2.zero;
+        lr.anchorMax = Vector2.one;
+        lr.offsetMin = lr.offsetMax = Vector2.zero;
+        var tmp = labelGo.AddComponent<TextMeshProUGUI>();
+        var font = SusuVoicesMenu.JapaneseFont();
+        if (font != null) tmp.font = font;
+        tmp.fontSize = ActionFont;
+        tmp.fontStyle = FontStyles.Bold;
+        tmp.color = Color.white;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
+        tmp.richText = false;
+        tmp.raycastTarget = false;
+
+        m.action = rect;
+        m.actionLabel = tmp;
+        m.actionButton = button;
+    }
+
+    /// <summary>Keeps the text clear of the cover (left) and the action button (bottom).</summary>
+    void UpdateTextInset(Message m)
+    {
+        if (m.text == null) return;
+        ((RectTransform)m.text.transform).offsetMin = new Vector2(
+            PadX + (m.cover != null ? CoverW + CoverGap : 0f),
+            PadY + (m.action != null ? ActionH + ActionGap : 0f));
     }
 
     /// <summary>The anime's cover at the bubble's top-left, with rounded corners; the text moves right of it.
@@ -465,7 +588,7 @@ public class SusuChatWindow : MonoBehaviour
         picture.enabled = false;
 
         m.cover = rect;
-        ((RectTransform)m.text.transform).offsetMin = new Vector2(PadX + CoverW + CoverGap, PadY);
+        UpdateTextInset(m);
         layoutDirty = true;
         StartCoroutine(LoadCover(url, tex =>
         {
@@ -621,7 +744,15 @@ public class SusuChatWindow : MonoBehaviour
             float textMax = maxText - coverSpace;
             Vector2 pref = m.text.GetPreferredValues(m.text.text, textMax, 0f);
             float w = Mathf.Min(textMax, Mathf.Ceil(pref.x) + 1f) + 2f * PadX + coverSpace;
-            float h = Mathf.Max(Mathf.Ceil(pref.y), m.cover != null ? CoverH : 0f) + 2f * PadY;
+            float actionSpace = 0f;
+            if (m.action != null && m.actionLabel != null)
+            {
+                float actionW = Mathf.Ceil(m.actionLabel.GetPreferredValues(m.actionLabel.text).x) + 2f * ActionPadX;
+                m.action.sizeDelta = new Vector2(actionW, ActionH);
+                w = Mathf.Max(w, actionW + 2f * PadX + coverSpace); // never over the cover
+                actionSpace = ActionH + ActionGap;
+            }
+            float h = Mathf.Max(Mathf.Ceil(pref.y) + actionSpace, m.cover != null ? CoverH : 0f) + 2f * PadY;
             m.bubble.sizeDelta = new Vector2(w, h);
             m.bubble.anchoredPosition = new Vector2(m.mine ? width * 0.5f - Margin : -width * 0.5f + Margin, -y);
             y += h + Gap;
