@@ -12,6 +12,25 @@ Susume Nihongo, then practise every day with Susu on your desktop.
 **[Download the latest Windows release](https://github.com/klysman08/Mate-Engine/releases/latest)** · everything
 below this section is the original Mate Engine README.
 
+### Mate Engine + MateSusu at a glance
+
+Everything Mate Engine does is still there; MateSusu adds Susu on top.
+
+| Feature | Mate Engine | MateSusu |
+|---|:---:|---|
+| Desktop pet with custom VRM avatars, window/taskbar sitting, dancing to music, mods | ✅ | ✅ Same, plus ready models in the `SusuModels` folder |
+| AI chat | Local model (Qwen 2.5 1.5B) | ✅ **Google Gemini** (free key), chat window with bubbles and replay |
+| Real voice | ❌ | ✅ 120+ pre-recorded Japanese lines (ElevenLabs) and spoken chat replies (ElevenLabs or Gemini TTS) |
+| Talks by herself | ❌ | ✅ Lines that follow the time of day; waits while Windows is playing sound |
+| Microphone | ❌ | ✅ Speak to her; transcribed by ElevenLabs Scribe or Gemini |
+| Japanese study buddy | ❌ | ✅ Corrections, quizzes, word explanations, phrase deck, [Susume Nihongo](https://susumenihongo.app/) tie-in |
+| Knows you | ❌ | ✅ *About me*: your name, Japanese level and interests |
+| Text over her head | ❌ | ✅ Japanese subtitles for the lines she says by herself |
+| Motions for every line | ❌ | ✅ Talking gestures, reactions and calm idle motions; custom dances never interrupted |
+| Anime companion | ❌ | ✅ **MyAnimeList**: new episodes, news with summaries, new seasons, word of the day, Sunday summary, covers |
+| MyAnimeList login | ❌ | ✅ Private lists; mark episodes as watched from a button or the chat, with *UNDO* |
+| Settings in the app | ✅ | ✅ Same, plus an *AI* window for keys (stored encrypted), voices, languages and anime options; or a `.env` file |
+
 | Chat | AI settings |
 |---|---|
 | ![Chat window](docs/matesusu/chat.png) | ![AI settings window](docs/matesusu/ai-settings.png) |
