@@ -129,6 +129,70 @@ public static class SusuAiSettings
         return sb.ToString();
     }
 
+    // ---------- MyAnimeList ----------
+
+    static readonly System.Text.RegularExpressions.Regex MalLink = new System.Text.RegularExpressions.Regex(
+        @"myanimelist\.net/(?:profile|animelist|mangalist|history)/([A-Za-z0-9_-]{2,16})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex MalName = new System.Text.RegularExpressions.Regex(@"^@?([A-Za-z0-9_-]{2,16})$");
+
+    /// <summary>What the user typed: a MyAnimeList profile link or just the username.</summary>
+    public static string MalProfile
+    {
+        get => (GetString("MalProfile", MateSusuEnv.Get("SUSU_MAL_PROFILE", "")) ?? "").Trim();
+        set => SetString("MalProfile", Limit(value, 200));
+    }
+
+    /// <summary>The username taken from <see cref="MalProfile"/>, or "" when it is empty or not a profile link.</summary>
+    public static string MalUser => ParseMalUser(MalProfile);
+
+    public static string ParseMalUser(string text)
+    {
+        text = (text ?? "").Trim();
+        var m = MalLink.Match(text);
+        if (m.Success) return m.Groups[1].Value;
+        m = MalName.Match(text);
+        return m.Success ? m.Groups[1].Value : "";
+    }
+
+    /// <summary>Tell the user when a new episode of an anime they are watching comes out.</summary>
+    public static bool MalEpisodes
+    {
+        get => GetBool("MalEpisodes", MateSusuEnv.GetBool("SUSU_MAL_EPISODES", true));
+        set => SetBool("MalEpisodes", value);
+    }
+
+    /// <summary>Tell the user about MyAnimeList news on the anime they are watching.</summary>
+    public static bool MalNews
+    {
+        get => GetBool("MalNews", MateSusuEnv.GetBool("SUSU_MAL_NEWS", true));
+        set => SetBool("MalNews", value);
+    }
+
+    /// <summary>Susu says a short line about it (otherwise the news only shows over her head and in the chat).</summary>
+    public static bool MalVoice
+    {
+        get => GetBool("MalVoice", MateSusuEnv.GetBool("SUSU_MAL_VOICE", true));
+        set => SetBool("MalVoice", value);
+    }
+
+    /// <summary>No announcements (balloon or voice) from 23:00 to 08:00; they still go to the chat.</summary>
+    public static bool MalQuietNight
+    {
+        get => GetBool("MalQuietNight", MateSusuEnv.GetBool("SUSU_MAL_QUIET_NIGHT", true));
+        set => SetBool("MalQuietNight", value);
+    }
+
+    /// <summary>Most announcements (balloon and voice) per day; past that they only go to the chat.</summary>
+    public static int MalDailyLimit
+    {
+        get
+        {
+            int v = int.TryParse(GetString("MalDailyLimit", MateSusuEnv.Get("SUSU_MAL_DAILY_LIMIT", "3")), out var n) ? n : 3;
+            return Mathf.Clamp(v, 1, 99);
+        }
+        set => SetString("MalDailyLimit", Mathf.Clamp(value, 1, 99).ToString());
+    }
+
     // ---------- Voice ----------
 
     /// <summary>In the chat, Susu's reply shows up only once her voice is ready, so text and voice arrive together.

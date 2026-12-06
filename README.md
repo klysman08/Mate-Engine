@@ -45,6 +45,8 @@ below this section is the original Mate Engine README.
 - Chat window with bubbles, a text box, a **microphone** (speak, it stops on silence, transcribes and sends) and a
   **new chat** button that forgets the conversation.
 - Replies come from **Google Gemini** (free API key, no credit card) and are read aloud with Susu's voice.
+- Her reply appears **together with her voice** (no text racing ahead), and the speaker next to each reply (or a
+  click on the bubble) plays it again.
 
 **AI settings** (radial menu → *AI*)
 - Paste your **Gemini** and **ElevenLabs** API keys in the app (stored encrypted for your Windows user).
@@ -53,6 +55,17 @@ below this section is the original Mate Engine README.
   a choice of Gemini voices.
 - Set the language Susu replies in and the language you speak into the microphone.
 - Switch spoken replies, the text over her head and idle motions on or off.
+- **About me**: your name, your Japanese level and a few words about you, so Susu's replies are personal.
+
+**MyAnimeList** (radial menu → *AI* → *MyAnimeList profile*)
+- Paste your profile link (`https://myanimelist.net/profile/yourname`); your anime list must be public. No login or
+  API key.
+- While the app is open, Susu reads your *Watching* list every hour and tells you when a **new episode** airs (air
+  times from AniList) and when MyAnimeList has **news** on those anime, over her head and with a short spoken line.
+- Every episode and news item also lands in the chat; click it to open it on MyAnimeList.
+- Choose how many announcements per day (1, 3, 5 or 10), episodes and/or news, voice on or off, and quiet nights
+  (23:00–08:00). Anything over the limit or at night still goes to the chat.
+- Susu knows what you are watching, so you can just ask her "how is the anime going?".
 
 **Motions**
 - Ready-made humanoid clips (KAWAII ANIMATIONS 100, Rokoko mocap, Quaternius UAL2, EmoteBox) played on top of the

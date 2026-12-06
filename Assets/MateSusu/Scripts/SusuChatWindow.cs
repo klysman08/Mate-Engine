@@ -35,6 +35,7 @@ public class SusuChatWindow : MonoBehaviour
     static readonly Color HersColor = new Color(1f, 1f, 1f, 0.11f);
     static readonly Color ErrorColor = new Color(0.95f, 0.35f, 0.4f, 0.35f);
     static readonly Color WarningColor = new Color(1f, 0.72f, 0.2f, 0.32f); // quota and other notices
+    static readonly Color NoticeColor = new Color(0.25f, 0.75f, 0.85f, 0.28f); // anime episodes and news
     static readonly Color ListeningColor = new Color(1f, 0.3f, 0.36f, 1f);
     static readonly Color BusyColor = new Color(1f, 0.78f, 0.25f, 1f);
     static readonly Color IdleColor = new Color(1f, 1f, 1f, 0.9f);
@@ -404,6 +405,25 @@ public class SusuChatWindow : MonoBehaviour
         if (m.background != null) m.background.color = WarningColor;
         stickToBottom = true;
         if (!IsOpen) Flash(message);
+    }
+
+    /// <summary>A notice from another feature (a new anime episode, anime news) on her side of the chat, in its own
+    /// colour; a click opens its link in the browser.</summary>
+    public void AddNotice(string text, string url)
+    {
+        if (window == null || string.IsNullOrEmpty(text)) return;
+        bool link = !string.IsNullOrEmpty(url);
+        var m = Add(link ? text + "\nClick to open on MyAnimeList" : text, false);
+        if (m.background != null) m.background.color = NoticeColor;
+        if (link)
+        {
+            m.background.raycastTarget = true;
+            var button = m.bubble.gameObject.AddComponent<Button>();
+            button.transition = Selectable.Transition.None;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() => Application.OpenURL(url));
+        }
+        stickToBottom = true;
     }
 
     /// <summary>Forgets the conversation: empties the window and the context sent to the model.</summary>

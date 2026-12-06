@@ -9,7 +9,8 @@ using UnityEngine.UI;
 /// Adds an "AI" slice to the right-click radial menu. It opens a window (cloned from the Alarm window, like
 /// the Voices one) with the options kept in <see cref="SusuAiSettings"/>: API keys, the user's profile (name,
 /// Japanese level, a few words about them), the chat and voice models, the language Susu replies in, the
-/// microphone language, whether replies are spoken and wait for her voice, the text over her head and idle motions.
+/// microphone language, whether replies are spoken and wait for her voice, the text over her head, idle motions
+/// and the MyAnimeList companion (profile link, status, what to announce).
 /// Built at runtime; the scene file is not modified.
 /// </summary>
 public class SusuAiMenu : MonoBehaviour
@@ -40,6 +41,11 @@ public class SusuAiMenu : MonoBehaviour
 
     void OnEnable() => SusuAiSettings.Changed += Refresh;
     void OnDisable() => SusuAiSettings.Changed -= Refresh;
+
+    void OnDestroy()
+    {
+        if (SusuAnime.Instance != null) SusuAnime.Instance.StatusChanged -= Refresh;
+    }
 
     IEnumerator Start()
     {
@@ -255,6 +261,26 @@ public class SusuAiMenu : MonoBehaviour
         }
         else Debug.LogWarning("[SusuAI] Toggle template not found - checkboxes skipped.");
 
+        y = Section(title, content, "MYANIMELIST PROFILE", y, width);
+        y = TextField(content, y, "MAL Profile", "Paste your link: myanimelist.net/profile/yourname", false, RowHeight, 200,
+            () => SusuAiSettings.MalProfile, v => SusuAiSettings.MalProfile = v);
+        y = AnimeStatus(title, buttonTemplate, content, y);
+
+        y = Section(title, content, "ANIME ANNOUNCEMENTS PER DAY", y, width);
+        y = Choice(buttonTemplate, content, y,
+            new[] { "1", "3", "5", "10" }, new[] { "1", "3", "5", "10" },
+            () => SusuAiSettings.MalDailyLimit.ToString(), v => SusuAiSettings.MalDailyLimit = int.Parse(v));
+
+        if (toggleTemplate != null)
+        {
+            y = Check(toggleTemplate, content, y, width, "TELL ME ABOUT NEW EPISODES", () => SusuAiSettings.MalEpisodes, v => SusuAiSettings.MalEpisodes = v);
+            y = Check(toggleTemplate, content, y, width, "TELL ME ABOUT ANIME NEWS", () => SusuAiSettings.MalNews, v => SusuAiSettings.MalNews = v);
+            y = Check(toggleTemplate, content, y, width, "SAY IT OUT LOUD", () => SusuAiSettings.MalVoice, v => SusuAiSettings.MalVoice = v);
+            y = Check(toggleTemplate, content, y, width, "QUIET AT NIGHT (23:00 - 08:00)", () => SusuAiSettings.MalQuietNight, v => SusuAiSettings.MalQuietNight = v);
+        }
+
+        if (SusuAnime.Instance != null) SusuAnime.Instance.StatusChanged += Refresh;
+
         content.sizeDelta = new Vector2(content.sizeDelta.x, y + TopPadding);
 
         foreach (var ma in Resources.FindObjectsOfTypeAll<MenuActions>())
@@ -384,6 +410,44 @@ public class SusuAiMenu : MonoBehaviour
         input.onEndEdit.AddListener(_ => input.SetTextWithoutNotify(get())); // show what was kept (trimmed)
         refreshers.Add(() => { if (!input.isFocused) input.SetTextWithoutNotify(get()); });
         return y + height + RowGap;
+    }
+
+    /// <summary>What the MyAnimeList companion is doing ("Checked at 14:05 - 8 anime watching") and a CHECK NOW button.</summary>
+    float AnimeStatus(TMP_Text titleTemplate, RectTransform buttonTemplate, RectTransform content, float y)
+    {
+        const float buttonWidth = 170f, gap = 10f;
+        float labelWidth = RowWidth - buttonWidth - gap;
+
+        var go = Instantiate(titleTemplate.gameObject, content);
+        go.name = "MAL Status";
+        var rect = (RectTransform)go.transform;
+        rect.localScale = Vector3.one;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(labelWidth, RowHeight);
+        rect.anchoredPosition = new Vector2(-RowWidth * 0.5f + labelWidth * 0.5f, -(y + RowHeight * 0.5f));
+        var label = go.GetComponent<TMP_Text>();
+        label.enableAutoSizing = false;
+        label.fontSize = 18f;
+        label.fontStyle = FontStyles.Normal;
+        label.characterSpacing = 0f;
+        label.alignment = TextAlignmentOptions.MidlineLeft;
+        label.textWrappingMode = TextWrappingModes.Normal;
+        label.richText = false;
+        label.raycastTarget = false;
+        label.alpha = 0.7f;
+
+        var button = (RectTransform)Instantiate(buttonTemplate.gameObject, content).transform;
+        button.name = "MAL Check Now";
+        button.anchorMin = button.anchorMax = new Vector2(0.5f, 1f);
+        button.pivot = new Vector2(0.5f, 0.5f);
+        button.sizeDelta = new Vector2(buttonWidth, RowHeight);
+        button.anchoredPosition = new Vector2(RowWidth * 0.5f - buttonWidth * 0.5f, -(y + RowHeight * 0.5f));
+        var buttonLabel = SusuVoicesMenu.Rebind(button, "CHECK NOW", () => SusuAnime.Instance?.CheckNow());
+        if (buttonLabel != null) buttonLabel.textWrappingMode = TextWrappingModes.NoWrap;
+
+        refreshers.Add(() => label.text = SusuAnime.Instance != null ? SusuAnime.Instance.Status : "");
+        return y + RowHeight + RowGap;
     }
 
     /// <summary>A dropdown over a short list of suggestions. A value set elsewhere (.env) that is not in the list

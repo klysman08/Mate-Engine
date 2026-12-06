@@ -6,6 +6,7 @@ using UnityEngine.UI;
 /// Shows what Susu says by herself (auto-talk lines) floating over her head: just the Japanese text
 /// with a soft shadow, no frame. It follows her head, fades in when the line starts and out shortly
 /// after it ends. Lines the user clicks in the Voices window already have their caption there.
+/// Other features (anime news) put their own short text up with <see cref="Show"/>.
 /// Turn off in the AI window (or SUSU_BALLOON = false in .env).
 /// </summary>
 public class SusuSpeechBalloon : MonoBehaviour
@@ -32,6 +33,22 @@ public class SusuSpeechBalloon : MonoBehaviour
     float target, hideAt = -1f;
     string showingId;
 
+    static SusuSpeechBalloon instance;
+
+    void Awake() { if (instance == null) instance = this; }
+
+    /// <summary>Shows a text over her head for the given seconds (replaced by the next line she says).</summary>
+    public static void Show(string text, float seconds)
+    {
+        if (instance == null || string.IsNullOrEmpty(text)) return;
+        instance.Build();
+        instance.label.text = text;
+        instance.showingId = "notice";
+        instance.target = 1f;
+        instance.hideAt = Time.unscaledTime + Mathf.Max(1f, seconds);
+        instance.Place();
+    }
+
     void Start()
     {
         voice = SusuVoiceLines.Instance;
@@ -42,6 +59,7 @@ public class SusuSpeechBalloon : MonoBehaviour
 
     void OnDestroy()
     {
+        if (instance == this) instance = null;
         if (voice != null)
         {
             voice.PhraseStarted -= OnStarted;

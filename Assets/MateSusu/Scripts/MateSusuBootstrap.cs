@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Creates the MateSusu runtime object at startup:
-/// chat client, voice playback, voice lines, motions and the Voices / AI / Chat windows.
+/// chat client, voice playback, voice lines, motions, the Voices / AI / Chat windows and the MyAnimeList companion.
 /// </summary>
 public static class MateSusuBootstrap
 {
@@ -32,5 +32,6 @@ public static class MateSusuBootstrap
         Root.AddComponent<SusuAiMenu>();
         Root.AddComponent<SusuChatWindow>();
         Root.AddComponent<SusuModels>();
+        Root.AddComponent<SusuAnime>();
     }
 }

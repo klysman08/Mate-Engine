@@ -62,6 +62,8 @@ public class SusuChat : MonoBehaviour
         string prompt = string.IsNullOrWhiteSpace(basePrompt) ? rule : basePrompt + "\n\nLanguage:\n- " + rule;
         string profile = SusuAiSettings.UserProfilePrompt();
         if (profile.Length > 0) prompt += "\n\n" + profile;
+        string anime = SusuAnime.Instance != null ? SusuAnime.Instance.PromptContext() : "";
+        if (anime.Length > 0) prompt += "\n\n" + anime;
         var tts = SusuTTS.Instance;
         if (tts != null && tts.speakReplies && tts.UsesAudioTags) prompt += "\n\n" + VoiceRule;
         return prompt;
