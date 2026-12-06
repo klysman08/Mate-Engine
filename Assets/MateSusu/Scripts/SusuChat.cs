@@ -180,6 +180,60 @@ public class SusuChat : MonoBehaviour
         }
     }
 
+    /// <summary>One request outside the conversation: nothing is added to the history and it runs alongside the chat
+    /// (a new chat message does not cancel it). json = Gemini answers with a JSON document. onDone gets the text.</summary>
+    public void Ask(string prompt, string systemPrompt, bool json, Action<string> onDone, Action<string> onError = null)
+    {
+        if (!HasKey) { onError?.Invoke("No Gemini API key"); return; }
+        StartCoroutine(AskRoutine(prompt, systemPrompt, json, onDone, onError));
+    }
+
+    IEnumerator AskRoutine(string prompt, string systemPrompt, bool json, Action<string> onDone, Action<string> onError)
+    {
+        string askModel = SusuAiSettings.ChatModel;
+        var body = new AskRequest
+        {
+            contents = new[] { OutContent.Of("user", prompt) },
+            generationConfig = new AskConfig { maxOutputTokens = 4096, responseMimeType = json ? "application/json" : "text/plain" },
+        };
+        string text = JsonUtility.ToJson(body);
+        if (!string.IsNullOrWhiteSpace(systemPrompt))
+            text = "{\"system_instruction\":" + JsonUtility.ToJson(new SystemContent { parts = new[] { new OutPart { text = systemPrompt } } }) + "," + text.Substring(1);
+
+        using (var req = new UnityWebRequest(ApiRoot + UnityWebRequest.EscapeURL(askModel) + ":generateContent", UnityWebRequest.kHttpVerbPOST)
+        {
+            uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(text)),
+            downloadHandler = new DownloadHandlerBuffer(),
+            timeout = 90
+        })
+        {
+            req.SetRequestHeader("Content-Type", "application/json");
+            req.SetRequestHeader("x-goog-api-key", ApiKey);
+            yield return req.SendWebRequest();
+
+            string raw = req.downloadHandler.text;
+            if (req.result != UnityWebRequest.Result.Success)
+            {
+                string err = GeminiQuota.IsQuotaError(req.responseCode, raw)
+                    ? GeminiQuota.Report(GeminiQuota.Service.Chat, askModel, raw)
+                    : ExtractError(raw) ?? req.error;
+                Debug.LogWarning($"[SusuChat] Gemini request failed ({req.responseCode}): {err}");
+                onError?.Invoke(err);
+                yield break;
+            }
+
+            Response reply = null;
+            try { reply = JsonUtility.FromJson<Response>(raw); } catch (Exception) { }
+            var answer = new StringBuilder();
+            var parts = reply?.candidates != null && reply.candidates.Length > 0 ? reply.candidates[0].content?.parts : null;
+            if (parts != null)
+                foreach (var part in parts)
+                    if (part != null && !part.thought && !string.IsNullOrEmpty(part.text)) answer.Append(part.text);
+            if (answer.Length == 0) { onError?.Invoke("Gemini returned no text"); yield break; }
+            onDone?.Invoke(answer.ToString().Trim());
+        }
+    }
+
     static string ExtractError(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return null;
@@ -278,6 +332,8 @@ public class SusuChat : MonoBehaviour
     [Serializable] class SystemContent { public OutPart[] parts; }
     [Serializable] class GenerationConfig { public int maxOutputTokens; }
     [Serializable] class Request { public OutContent[] contents; public GenerationConfig generationConfig; }
+    [Serializable] class AskConfig { public int maxOutputTokens; public string responseMimeType; }
+    [Serializable] class AskRequest { public OutContent[] contents; public AskConfig generationConfig; }
 
     // Received
     [Serializable] class Part { public string text; public bool thought; }

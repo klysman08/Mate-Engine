@@ -168,6 +168,34 @@ public static class SusuAiSettings
         set => SetBool("MalNews", value);
     }
 
+    /// <summary>Gemini reads each news article and writes a short summary for the chat (needs the Gemini key).</summary>
+    public static bool MalSummaries
+    {
+        get => GetBool("MalSummaries", MateSusuEnv.GetBool("SUSU_MAL_SUMMARIES", true));
+        set => SetBool("MalSummaries", value);
+    }
+
+    /// <summary>Once a day Susu teaches a Japanese word tied to one of the anime being watched (needs the Gemini key).</summary>
+    public static bool MalWordOfDay
+    {
+        get => GetBool("MalWordOfDay", MateSusuEnv.GetBool("SUSU_MAL_WORD_OF_DAY", true));
+        set => SetBool("MalWordOfDay", value);
+    }
+
+    /// <summary>Tell the user when a new season (sequel) of an anime they watched is announced or starts airing.</summary>
+    public static bool MalSeasons
+    {
+        get => GetBool("MalSeasons", MateSusuEnv.GetBool("SUSU_MAL_SEASONS", true));
+        set => SetBool("MalSeasons", value);
+    }
+
+    /// <summary>On Sundays Susu sums up the anime week (episodes, news, coming seasons, next week).</summary>
+    public static bool MalWeekly
+    {
+        get => GetBool("MalWeekly", MateSusuEnv.GetBool("SUSU_MAL_WEEKLY", true));
+        set => SetBool("MalWeekly", value);
+    }
+
     /// <summary>Susu says a short line about it (otherwise the news only shows over her head and in the chat).</summary>
     public static bool MalVoice
     {

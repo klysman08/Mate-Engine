@@ -1,5 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -30,6 +32,8 @@ public class SusuChatWindow : MonoBehaviour
     // Voice: the longest a reply is held back waiting for it, the replay button, how many voices are kept
     const float VoiceWaitLimit = 25f, SpeakerSize = 34f;
     const int MaxVoiceClips = 40;
+    // Anime cover inside notice bubbles (MyAnimeList covers are 192 x 272)
+    const float CoverW = 72f, CoverH = 102f, CoverGap = 14f;
 
     static readonly Color MineColor = new Color(0.47f, 0.37f, 0.98f, 0.92f);
     static readonly Color HersColor = new Color(1f, 1f, 1f, 0.11f);
@@ -58,7 +62,11 @@ public class SusuChatWindow : MonoBehaviour
         public AudioClip clip;      // her voice for it, kept to play again
         public bool loadingVoice;
         public Image speaker;
+
+        public RectTransform cover; // notices only: the anime's cover, left of the text
     }
+
+    static readonly Dictionary<string, Texture2D> covers = new Dictionary<string, Texture2D>();
 
     GameObject window, oldPanel;
     RectTransform content;
@@ -409,12 +417,13 @@ public class SusuChatWindow : MonoBehaviour
 
     /// <summary>A notice from another feature (a new anime episode, anime news) on her side of the chat, in its own
     /// colour; a click opens its link in the browser.</summary>
-    public void AddNotice(string text, string url)
+    public void AddNotice(string text, string url, string imageUrl = null)
     {
         if (window == null || string.IsNullOrEmpty(text)) return;
         bool link = !string.IsNullOrEmpty(url);
         var m = Add(link ? text + "\nClick to open on MyAnimeList" : text, false);
         if (m.background != null) m.background.color = NoticeColor;
+        if (!string.IsNullOrEmpty(imageUrl)) AddCover(m, imageUrl);
         if (link)
         {
             m.background.raycastTarget = true;
@@ -424,6 +433,92 @@ public class SusuChatWindow : MonoBehaviour
             button.onClick.AddListener(() => Application.OpenURL(url));
         }
         stickToBottom = true;
+    }
+
+    /// <summary>The anime's cover at the bubble's top-left, with rounded corners; the text moves right of it.
+    /// Covers are downloaded once and kept on disk (persistentDataPath/MateSusu/covers).</summary>
+    void AddCover(Message m, string url)
+    {
+        var frame = new GameObject("Cover", typeof(RectTransform));
+        frame.transform.SetParent(m.bubble, false);
+        frame.layer = m.bubble.gameObject.layer;
+        var rect = (RectTransform)frame.transform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        rect.sizeDelta = new Vector2(CoverW, CoverH);
+        rect.anchoredPosition = new Vector2(PadX, -PadY);
+        var shape = frame.AddComponent<Image>();
+        shape.sprite = SusuUi.Rounded(10);
+        shape.type = Image.Type.Sliced;
+        shape.color = new Color(1f, 1f, 1f, 0.08f); // placeholder until the picture arrives
+        shape.raycastTarget = false;
+        frame.AddComponent<Mask>().showMaskGraphic = true;
+
+        var pictureGo = new GameObject("Picture", typeof(RectTransform));
+        pictureGo.transform.SetParent(frame.transform, false);
+        pictureGo.layer = frame.layer;
+        var pr = (RectTransform)pictureGo.transform;
+        pr.anchorMin = Vector2.zero;
+        pr.anchorMax = Vector2.one;
+        pr.offsetMin = pr.offsetMax = Vector2.zero;
+        var picture = pictureGo.AddComponent<RawImage>();
+        picture.raycastTarget = false;
+        picture.enabled = false;
+
+        m.cover = rect;
+        ((RectTransform)m.text.transform).offsetMin = new Vector2(PadX + CoverW + CoverGap, PadY);
+        layoutDirty = true;
+        StartCoroutine(LoadCover(url, tex =>
+        {
+            if (picture == null || tex == null) return;
+            picture.texture = tex;
+            picture.enabled = true;
+            // Fill the frame without stretching: crop the longer side.
+            float frameAspect = CoverW / CoverH, texAspect = (float)tex.width / tex.height;
+            picture.uvRect = texAspect > frameAspect
+                ? new Rect((1f - frameAspect / texAspect) * 0.5f, 0f, frameAspect / texAspect, 1f)
+                : new Rect(0f, (1f - texAspect / frameAspect) * 0.5f, 1f, texAspect / frameAspect);
+        }));
+    }
+
+    static IEnumerator LoadCover(string url, Action<Texture2D> done)
+    {
+        if (covers.TryGetValue(url, out var cached) && cached != null) { done(cached); yield break; }
+
+        string path = Path.Combine(Application.persistentDataPath, "MateSusu", "covers", CoverFileName(url));
+        byte[] bytes = null;
+        try { if (File.Exists(path)) bytes = File.ReadAllBytes(path); } catch (Exception) { }
+
+        if (bytes == null)
+        {
+            using (var req = UnityEngine.Networking.UnityWebRequest.Get(url))
+            {
+                req.timeout = 30;
+                yield return req.SendWebRequest();
+                if (req.result != UnityEngine.Networking.UnityWebRequest.Result.Success) { Debug.LogWarning("[SusuChat] Cover failed: " + req.error); yield break; }
+                bytes = req.downloadHandler.data;
+            }
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, bytes);
+            }
+            catch (Exception e) { Debug.LogWarning("[SusuChat] Could not keep the cover: " + e.Message); }
+        }
+
+        if (covers.TryGetValue(url, out cached) && cached != null) { done(cached); yield break; } // loaded meanwhile
+        var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "SusuCover" };
+        if (bytes == null || !tex.LoadImage(bytes)) { Destroy(tex); yield break; }
+        covers[url] = tex;
+        done(tex);
+    }
+
+    static string CoverFileName(string url)
+    {
+        using (var md5 = System.Security.Cryptography.MD5.Create())
+        {
+            var hash = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(url));
+            return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant() + ".img";
+        }
     }
 
     /// <summary>Forgets the conversation: empties the window and the context sent to the model.</summary>
@@ -522,9 +617,11 @@ public class SusuChatWindow : MonoBehaviour
         float y = TopPad;
         foreach (var m in messages)
         {
-            Vector2 pref = m.text.GetPreferredValues(m.text.text, maxText, 0f);
-            float w = Mathf.Min(maxText, Mathf.Ceil(pref.x) + 1f) + 2f * PadX;
-            float h = Mathf.Ceil(pref.y) + 2f * PadY;
+            float coverSpace = m.cover != null ? CoverW + CoverGap : 0f;
+            float textMax = maxText - coverSpace;
+            Vector2 pref = m.text.GetPreferredValues(m.text.text, textMax, 0f);
+            float w = Mathf.Min(textMax, Mathf.Ceil(pref.x) + 1f) + 2f * PadX + coverSpace;
+            float h = Mathf.Max(Mathf.Ceil(pref.y), m.cover != null ? CoverH : 0f) + 2f * PadY;
             m.bubble.sizeDelta = new Vector2(w, h);
             m.bubble.anchoredPosition = new Vector2(m.mine ? width * 0.5f - Margin : -width * 0.5f + Margin, -y);
             y += h + Gap;

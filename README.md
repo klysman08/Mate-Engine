@@ -66,6 +66,12 @@ below this section is the original Mate Engine README.
 - Choose how many announcements per day (1, 3, 5 or 10), episodes and/or news, voice on or off, and quiet nights
   (23:00–08:00). Anything over the limit or at night still goes to the chat.
 - Susu knows what you are watching, so you can just ask her "how is the anime going?".
+- **News summaries**: Gemini reads each article and Susu tells you what matters in a sentence or two.
+- **New seasons**: once a day she looks up the sequels of what you watched or finished (AniList) and tells you
+  when a new season is announced or starts airing.
+- **Anime word of the day**: a Japanese word tied to one of your anime, with reading, meaning and an example.
+- **Weekly summary** on Sundays: new episodes, what is waiting for you, news, coming seasons and next week's episodes.
+- Episodes, news and words show up in the chat with the **anime's cover**.
 
 **Motions**
 - Ready-made humanoid clips (KAWAII ANIMATIONS 100, Rokoko mocap, Quaternius UAL2, EmoteBox) played on top of the

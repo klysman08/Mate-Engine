@@ -19,8 +19,10 @@ using UnityEngine.Networking;
 /// the chat window with a link. The list also goes into her chat prompt, so she knows what the user is watching.
 /// No login or API key: only public pages are read, gently (one request at a time, a pause between them).
 /// State lives in persistentDataPath/MateSusu/myanimelist.json.
+/// The extras (Gemini news summaries, the anime word of the day, new seasons, the weekly summary) are in
+/// SusuAnime.Extras.cs.
 /// </summary>
-public class SusuAnime : MonoBehaviour
+public partial class SusuAnime : MonoBehaviour
 {
     public static SusuAnime Instance { get; private set; }
 
@@ -49,12 +51,12 @@ public class SusuAnime : MonoBehaviour
     [Tooltip("Seconds the text stays over her head when there is no voice.")]
     public float balloonSeconds = 9f;
 
-    public enum Kind { Episode, News }
+    public enum Kind { Episode, News, Season, Word, Weekly }
 
     [Serializable] public class Entry
     {
         public int id;
-        public string title, titleEn, titleNative, url;
+        public string title, titleEn, titleNative, url, image;
         public int watched, total;
         public bool airing;         // MyAnimeList says it is airing now
         public long updated;        // when the user last touched it on their list, unix seconds
@@ -68,8 +70,9 @@ public class SusuAnime : MonoBehaviour
     {
         public long time;
         public Kind kind;
-        public int animeId;
-        public string anime, text, url;
+        public int animeId, newsId, episode;
+        public string anime, text, url, image;
+        public string summary; // Gemini's short summary of a news article
     }
 
     [Serializable] class State
@@ -81,6 +84,15 @@ public class SusuAnime : MonoBehaviour
         public List<int> seenNews = new List<int>();
         public List<Notice> notices = new List<Notice>();
         public int announceDay, announcedToday;
+
+        // Extras
+        public long lastSeasonCheck;
+        public bool seasonsKnown;                                // the first season check is done (it reports nothing)
+        public List<Sequel> sequels = new List<Sequel>();        // announced / airing seasons not on the user's list
+        public int wordDay;                                      // yyyyMMdd of the last word of the day
+        public List<int> wordAnime = new List<int>();            // anime the last words came from
+        public string word = "";                                 // the last word, for the chat prompt
+        public long weeklyAt;                                    // when the last weekly summary was given
     }
 
     class Announcement { public string balloon, spoken; }
@@ -91,6 +103,7 @@ public class SusuAnime : MonoBehaviour
     public event Action<Notice> NoticeAdded;
 
     State state = new State();
+    bool extraBusy; // a word of the day, season check or weekly summary is under way
     readonly Queue<Announcement> announcements = new Queue<Announcement>();
     string currentUser = "", pendingUser;
     float pendingSince, nextAiringCheck, nextAnnounceAt;
@@ -171,12 +184,16 @@ public class SusuAnime : MonoBehaviour
 
         if (announcements.Count > 0 && Time.unscaledTime >= nextAnnounceAt && CanTalkNow())
             Deliver(announcements.Dequeue());
+
+        if (!checking && !extraBusy && state.lastCheck > 0 && state.entries.Count > 0) StartExtras(now);
     }
 
     void SwitchUser(string user)
     {
         state = new State { user = user };
         announcements.Clear();
+        extraBusy = false;
+        StopAllCoroutines(); // a check or extra for the previous profile
         Save();
         StatusChanged?.Invoke();
         if (user.Length > 0) Debug.Log("[SusuAnime] Following MyAnimeList user '" + user + "'.");
@@ -232,6 +249,8 @@ public class SusuAnime : MonoBehaviour
 
             Finish(string.Format("Checked at {0:HH:mm} - {1} anime watching - next check {2:HH:mm}",
                 DateTime.Now, state.entries.Count, DateTime.Now.AddMinutes(checkMinutes)), false);
+            if (news.Count > 0) yield return SummarizeNews(user, news);
+            if (user != state.user) yield break;
             ReportNews(news);
         }
         finally
@@ -269,6 +288,7 @@ public class SusuAnime : MonoBehaviour
             e.total = it.anime_num_episodes;
             e.airing = it.anime_airing_status == 1;
             e.updated = it.updated_at;
+            if (!string.IsNullOrEmpty(it.anime_image_path)) e.image = it.anime_image_path;
             fresh.Add(e);
         }
         // Most relevant first (long "Watching" lists are full of shows left aside years ago): what airs now, then
@@ -361,8 +381,8 @@ public class SusuAnime : MonoBehaviour
                 if (found.Count >= newsPerCheck) continue;
                 found.Add(new Notice
                 {
-                    time = Now, kind = Kind.News, animeId = e.id, anime = DisplayTitle(e),
-                    text = item.title, url = SiteUrl + "/news/" + item.id,
+                    time = Now, kind = Kind.News, animeId = e.id, newsId = item.id, anime = DisplayTitle(e),
+                    text = item.title, url = SiteUrl + "/news/" + item.id, image = e.image,
                 });
             }
         }
@@ -377,7 +397,7 @@ public class SusuAnime : MonoBehaviour
         int waiting = e.aired - e.watched;
         var n = new Notice
         {
-            time = Now, kind = Kind.Episode, animeId = e.id, anime = title, url = SiteUrl + e.url,
+            time = Now, kind = Kind.Episode, animeId = e.id, episode = ep, anime = title, url = SiteUrl + e.url, image = e.image,
             text = $"Episode {ep} of {title} is out!" + (waiting > 1 ? $" ({waiting} episodes waiting for you)" : ""),
         };
         AddNotice(n);
@@ -387,6 +407,8 @@ public class SusuAnime : MonoBehaviour
 
     void ReportNews(List<Notice> news)
     {
+        string newsLine = pendingNewsLine; // Gemini's spoken line for this batch, if it wrote one
+        pendingNewsLine = null;
         if (news.Count == 0) return;
         foreach (var n in news) AddNotice(n);
 
@@ -396,7 +418,9 @@ public class SusuAnime : MonoBehaviour
         var others = new HashSet<int>();
         foreach (var n in news) if (n.animeId != news[0].animeId) others.Add(n.animeId);
 
-        if (news.Count == 1)
+        if (!string.IsNullOrEmpty(newsLine))
+            Queue(news.Count == 1 ? news[0].anime + ": " + news[0].text : $"Anime news: {news[0].text} (+{news.Count - 1} more in the chat)", newsLine);
+        else if (news.Count == 1)
             Queue(news[0].anime + ": " + news[0].text,
                 ja ? $"{spokenTitle}のニュースがあるよ！" : $"Ooh, there's news about {spokenTitle}!");
         else
@@ -412,16 +436,16 @@ public class SusuAnime : MonoBehaviour
         if (state.notices.Count > 40) state.notices.RemoveRange(0, state.notices.Count - 40);
         Save();
         Debug.Log("[SusuAnime] " + n.text);
-        if (SusuChatWindow.Instance != null) SusuChatWindow.Instance.AddNotice((n.kind == Kind.News ? n.anime + ": " : "") + n.text, n.url);
+        if (SusuChatWindow.Instance != null) SusuChatWindow.Instance.AddNotice(ChatText(n), n.url, n.image);
         NoticeAdded?.Invoke(n);
     }
 
     /// <summary>Queues the balloon + voice line, unless it is night or today's announcements are used up
     /// (the notice is in the chat either way).</summary>
-    void Queue(string balloon, string spoken)
+    void Queue(string balloon, string spoken, bool counts = true)
     {
-        int hour = DateTime.Now.Hour;
-        if (SusuAiSettings.MalQuietNight && (hour >= 23 || hour < 8)) return;
+        if (QuietNow) return;
+        if (!counts) { announcements.Enqueue(new Announcement { balloon = balloon, spoken = spoken }); return; }
 
         int today = int.Parse(DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
         if (state.announceDay != today) { state.announceDay = today; state.announcedToday = 0; }
@@ -429,6 +453,15 @@ public class SusuAnime : MonoBehaviour
         state.announcedToday++;
         Save();
         announcements.Enqueue(new Announcement { balloon = balloon, spoken = spoken });
+    }
+
+    static bool QuietNow
+    {
+        get
+        {
+            int hour = DateTime.Now.Hour;
+            return SusuAiSettings.MalQuietNight && (hour >= 23 || hour < 8);
+        }
     }
 
     bool CanTalkNow()
@@ -483,6 +516,9 @@ public class SusuAnime : MonoBehaviour
                 sb.Append(", episode ").Append(e.nextEp).Append(" airs ")
                   .Append(DateTimeOffset.FromUnixTimeSeconds(e.nextAt).ToLocalTime().ToString("ddd HH:mm", CultureInfo.InvariantCulture));
         }
+
+        if (!string.IsNullOrEmpty(state.word) && state.wordDay == Today)
+            sb.Append("\nToday's anime word you taught them: ").Append(state.word);
 
         long since = Now - 3 * 86400;
         var recent = state.notices.FindAll(n => n.time >= since);
@@ -543,6 +579,8 @@ public class SusuAnime : MonoBehaviour
     {
         public int anime_id, num_watched_episodes, anime_num_episodes, anime_airing_status;
         public long updated_at;
+        public int status; // on the user's list: 1 watching, 2 completed, 3 on hold, 4 dropped, 6 plan to watch
+        public string anime_image_path;
         public string anime_title, anime_title_eng, anime_url;
     }
     [Serializable] class MalList { public MalItem[] items; }

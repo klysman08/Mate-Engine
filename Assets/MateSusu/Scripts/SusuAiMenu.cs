@@ -275,6 +275,10 @@ public class SusuAiMenu : MonoBehaviour
         {
             y = Check(toggleTemplate, content, y, width, "TELL ME ABOUT NEW EPISODES", () => SusuAiSettings.MalEpisodes, v => SusuAiSettings.MalEpisodes = v);
             y = Check(toggleTemplate, content, y, width, "TELL ME ABOUT ANIME NEWS", () => SusuAiSettings.MalNews, v => SusuAiSettings.MalNews = v);
+            y = Check(toggleTemplate, content, y, width, "SUMMARIZE THE NEWS (GEMINI)", () => SusuAiSettings.MalSummaries, v => SusuAiSettings.MalSummaries = v);
+            y = Check(toggleTemplate, content, y, width, "TELL ME ABOUT NEW SEASONS", () => SusuAiSettings.MalSeasons, v => SusuAiSettings.MalSeasons = v);
+            y = Check(toggleTemplate, content, y, width, "ANIME WORD OF THE DAY (GEMINI)", () => SusuAiSettings.MalWordOfDay, v => SusuAiSettings.MalWordOfDay = v);
+            y = Check(toggleTemplate, content, y, width, "WEEKLY SUMMARY ON SUNDAYS", () => SusuAiSettings.MalWeekly, v => SusuAiSettings.MalWeekly = v);
             y = Check(toggleTemplate, content, y, width, "SAY IT OUT LOUD", () => SusuAiSettings.MalVoice, v => SusuAiSettings.MalVoice = v);
             y = Check(toggleTemplate, content, y, width, "QUIET AT NIGHT (23:00 - 08:00)", () => SusuAiSettings.MalQuietNight, v => SusuAiSettings.MalQuietNight = v);
         }
