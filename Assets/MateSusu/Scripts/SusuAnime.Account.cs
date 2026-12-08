@@ -117,7 +117,7 @@ public partial class SusuAnime
     /// done(ok, message) runs on the main thread.</summary>
     public void SetWatched(int animeId, int episodes, Action<bool, string> done, string restoreStatus = null)
     {
-        if (!UseApi) { done?.Invoke(false, "Log in to MyAnimeList in the AI settings so Susu can update your list."); return; }
+        if (!UseApi) { done?.Invoke(false, "Log in to MyAnimeList in the MyAnimeList window (radial menu) so Susu can update your list."); return; }
         StartCoroutine(SetWatchedRoutine(animeId, episodes, done, restoreStatus));
     }
 

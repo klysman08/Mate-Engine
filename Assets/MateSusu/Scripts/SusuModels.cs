@@ -11,6 +11,8 @@ using UnityEngine;
 /// so the models shipped with MateSusu are ready to pick on first launch. Title, author, version and thumbnail come
 /// from the VRM's own metadata, read straight from the file without loading the model. Models already in the
 /// library are left alone, and removing one from the menu is respected until its file changes.
+/// <see cref="FeaturedModel"/> is MateSusu's main model: it is listed first in the Models menu and loaded on the
+/// first launch (see VRMLoader.Start).
 /// </summary>
 public class SusuModels : MonoBehaviour
 {
@@ -18,6 +20,29 @@ public class SusuModels : MonoBehaviour
     const string SeenPref = "MateSusu.Models.Seen"; // "path|size;path|size": files already offered once
 
     public static string Folder => Path.GetFullPath(Path.Combine(Application.dataPath, "..", FolderName));
+
+    /// <summary>The main model, shown at the top of the Models menu and used on the first launch.</summary>
+    public const string FeaturedModel = "Lacrimosa.vrm";
+    const string FeaturedAppliedPref = "MateSusu.Models.FeaturedApplied";
+
+    public static string FeaturedPath => Path.Combine(Folder, FeaturedModel);
+
+    public static bool IsFeatured(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        try { return string.Equals(Path.GetFullPath(path), FeaturedPath, StringComparison.OrdinalIgnoreCase); }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>The model to load on the very first launch (the featured one, when its file is there), else null.
+    /// Asked once: after that the user's own choice, the default model included, is kept.</summary>
+    public static string TakeFirstLaunchModel()
+    {
+        if (PlayerPrefs.HasKey(FeaturedAppliedPref)) return null;
+        PlayerPrefs.SetInt(FeaturedAppliedPref, 1);
+        PlayerPrefs.Save();
+        return File.Exists(FeaturedPath) ? FeaturedPath : null;
+    }
 
     IEnumerator Start()
     {

@@ -387,7 +387,7 @@ public class SusuChatWindow : MonoBehaviour
         if (!started)
         {
             m.loadingVoice = false;
-            Flash("Add an ElevenLabs or Gemini key in AI settings to hear Susu.");
+            Flash("Add an ElevenLabs key in AI settings to hear Susu.");
         }
         TintSpeaker(m);
     }

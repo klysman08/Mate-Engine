@@ -4,7 +4,7 @@ using System.Text;
 using UnityEngine;
 
 /// <summary>
-/// The AI options the user can change in the app (AI window in the radial menu). Each one starts from its
+/// The AI options the user can change in the app (AI settings window, opened from the chat, and the MyAnimeList window in the radial menu). Each one starts from its
 /// .env value and, once changed in the window, is remembered in PlayerPrefs and wins over .env.
 /// API keys typed in the window are stored encrypted for the current Windows user (DPAPI), never as plain text.
 /// </summary>
@@ -24,38 +24,16 @@ public static class SusuAiSettings
     }
 
     public const string DefaultChatModel = "gemini-3.8-flash";
-    public const string DefaultGeminiTtsModel = "gemini-3.8-flash-tts";
-    public const string DefaultGeminiVoice = "Leda";
+    public const string DefaultVoiceModel = "elevenlabs:eleven_v4";
 
-    /// <summary>Gemini chat models available on the free tier of Google AI Studio (checked against its docs, Nov 2026).</summary>
-    public static readonly Option[] ChatModels =
-    {
-        new Option("gemini-3.8-flash",      "Gemini 3.8 Flash - smartest, free"),
-        new Option("gemini-3.6-flash",      "Gemini 3.6 Flash - stable, free"),
-        new Option("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite - fastest, free"),
-        new Option("gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite - light, free"),
-    };
+    /// <summary>Gemini chat models for the dropdown: read from Gemini's model list (see <see cref="SusuGeminiModels"/>).</summary>
+    public static Option[] ChatModels => SusuGeminiModels.Options;
 
-    /// <summary>Voices for chat replies: "provider:model". The pre-recorded voice lines are not affected.</summary>
+    /// <summary>Voices for chat replies (ElevenLabs only): "elevenlabs:model". The pre-recorded voice lines are not affected.</summary>
     public static readonly Option[] VoiceModels =
     {
-        new Option("elevenlabs:eleven_v4",              "ElevenLabs v4 - Susu's voice (default)"),
-        new Option("elevenlabs:eleven_v4_turbo",        "ElevenLabs v4 Turbo - faster replies"),
-        new Option("gemini:gemini-3.8-flash-tts",       "Gemini 3.8 Flash TTS - free"),
-        new Option("gemini:gemini-3.8-flash-lite-tts",  "Gemini 3.8 Flash-Lite TTS - free, faster"),
-    };
-
-    /// <summary>A few of Gemini's 30 prebuilt voices that suit Susu.</summary>
-    public static readonly Option[] GeminiVoices =
-    {
-        new Option("Leda",         "Leda - youthful"),
-        new Option("Zephyr",       "Zephyr - bright"),
-        new Option("Laomedeia",    "Laomedeia - upbeat"),
-        new Option("Autonoe",      "Autonoe - bright"),
-        new Option("Aoede",        "Aoede - breezy"),
-        new Option("Achernar",     "Achernar - soft"),
-        new Option("Vindemiatrix", "Vindemiatrix - gentle"),
-        new Option("Sulafat",      "Sulafat - warm"),
+        new Option("elevenlabs:eleven_v4",       "ElevenLabs v4 - Susu's voice (default)"),
+        new Option("elevenlabs:eleven_v4_turbo", "ElevenLabs v4 Turbo - faster replies"),
     };
 
     // ---------- Chat ----------
@@ -238,32 +216,18 @@ public static class SusuAiSettings
         set => SetBool("SpeakReplies", value);
     }
 
-    /// <summary>"elevenlabs:&lt;model&gt;" or "gemini:&lt;model&gt;" for chat replies. ElevenLabs is the default.</summary>
+    /// <summary>"elevenlabs:&lt;model&gt;" for chat replies. Older saved choices (Gemini or OpenRouter voices)
+    /// fall back to the .env model or ElevenLabs v4.</summary>
     public static string VoiceModel
     {
         get
         {
             string v = (GetString("VoiceModel", "") ?? "").Trim();
-            if (v.StartsWith("elevenlabs:") || v.StartsWith("gemini:")) return v; // older "openrouter:" choices fall through
-
-            // From .env: SUSU_TTS_PROVIDER (elevenlabs | gemini) and that provider's model.
-            string provider = MateSusuEnv.Get("SUSU_TTS_PROVIDER", "elevenlabs").Trim().ToLowerInvariant();
-            if (provider.StartsWith("gemini"))
-                return "gemini:" + MateSusuEnv.Get("GEMINI_TTS_MODEL", DefaultGeminiTtsModel).Trim();
-            return "elevenlabs:" + (MateSusuEnv.GetFirst("ELEVENLABS_CHAT_MODEL", "ELEVENLABS_MODEL") ?? "eleven_v4").Trim();
+            if (v.StartsWith("elevenlabs:")) return v;
+            string model = (MateSusuEnv.GetFirst("ELEVENLABS_CHAT_MODEL", "ELEVENLABS_MODEL") ?? "").Trim();
+            return model.Length > 0 ? "elevenlabs:" + model : DefaultVoiceModel;
         }
         set => SetString("VoiceModel", (value ?? "").Trim());
-    }
-
-    /// <summary>Prebuilt Gemini voice used when the chat voice is Gemini.</summary>
-    public static string GeminiVoice
-    {
-        get
-        {
-            string v = (GetString("GeminiVoice", MateSusuEnv.Get("GEMINI_TTS_VOICE", DefaultGeminiVoice)) ?? "").Trim();
-            return v.Length > 0 ? v : DefaultGeminiVoice;
-        }
-        set => SetString("GeminiVoice", (value ?? "").Trim());
     }
 
     /// <summary>Language the user speaks into the microphone: "" (detect), "pt", "en", "ja".</summary>
@@ -296,7 +260,7 @@ public static class SusuAiSettings
     static string geminiKey, elevenLabsKey; // decrypted once, kept in memory
     static bool keysLoaded;
 
-    /// <summary>Gemini key from Google AI Studio (chat, Gemini voices, microphone fallback): the one saved in the
+    /// <summary>Gemini key from Google AI Studio (chat, anime summaries, microphone fallback): the one saved in the
     /// app, else .env.</summary>
     public static string GeminiKey
     {

@@ -52,6 +52,9 @@ public class VRMLoader : MonoBehaviour
             TryLoadRandomAvatar();
             return;
         }
+        // MateSusu: on the first launch start with the featured model instead of the built-in one.
+        if (string.IsNullOrEmpty(savedPath))
+            savedPath = SusuModels.TakeFirstLaunchModel();
         if (!string.IsNullOrEmpty(savedPath))
             LoadVRM(savedPath);
     }

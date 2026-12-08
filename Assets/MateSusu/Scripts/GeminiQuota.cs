@@ -43,7 +43,7 @@ public static class GeminiQuota
         string what = service == Service.Chat ? "chat" : service == Service.Voice ? "voice" : "microphone";
         string name = string.IsNullOrWhiteSpace(model) ? "this model" : model;
         string alternative = service == Service.Voice
-            ? "choose the ElevenLabs voice in AI settings"
+            ? "check the ElevenLabs key in AI settings"
             : service == Service.Microphone
                 ? "add an ElevenLabs key in AI settings to transcribe with it"
                 : "pick another chat model in AI settings";

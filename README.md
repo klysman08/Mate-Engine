@@ -20,7 +20,7 @@ Everything Mate Engine does is still there; MateSusu adds Susu on top.
 |---|:---:|---|
 | Desktop pet with custom VRM avatars, window/taskbar sitting, dancing to music, mods | ✅ | ✅ Same, plus ready models in the `SusuModels` folder |
 | AI chat | Local model (Qwen 2.5 1.5B) | ✅ **Google Gemini** (free key), chat window with bubbles and replay |
-| Real voice | ❌ | ✅ 120+ pre-recorded Japanese lines (ElevenLabs) and spoken chat replies (ElevenLabs or Gemini TTS) |
+| Real voice | ❌ | ✅ 120+ pre-recorded Japanese lines (ElevenLabs) and spoken chat replies (ElevenLabs) |
 | Talks by herself | ❌ | ✅ Lines that follow the time of day; waits while Windows is playing sound |
 | Microphone | ❌ | ✅ Speak to her; transcribed by ElevenLabs Scribe or Gemini |
 | Japanese study buddy | ❌ | ✅ Corrections, quizzes, word explanations, phrase deck, [Susume Nihongo](https://susumenihongo.app/) tie-in |
@@ -29,13 +29,25 @@ Everything Mate Engine does is still there; MateSusu adds Susu on top.
 | Motions for every line | ❌ | ✅ Talking gestures, reactions and calm idle motions; custom dances never interrupted |
 | Anime companion | ❌ | ✅ **MyAnimeList**: new episodes, news with summaries, new seasons, word of the day, Sunday summary, covers |
 | MyAnimeList login | ❌ | ✅ Private lists; mark episodes as watched from a button or the chat, with *UNDO* |
-| Settings in the app | ✅ | ✅ Same, plus an *AI* window for keys (stored encrypted), voices, languages and anime options; or a `.env` file |
+| Settings in the app | ✅ | ✅ Same, plus an *AI settings* window (keys stored encrypted, newest Gemini models, voice, languages) and a *MyAnimeList* window; or a `.env` file |
 
 | Chat | AI settings |
 |---|---|
 | ![Chat window](docs/matesusu/chat.png) | ![AI settings window](docs/matesusu/ai-settings.png) |
 | **Voices** | **Auto-talk text over her head** |
 | ![Voices window](docs/matesusu/voices.png) | ![Japanese text over Susu's head](docs/matesusu/balloon.png) |
+
+### What's new in 2.1
+
+- **New menus**: AI settings now open from the settings button at the top of the chat, and the radial menu has an
+  **Anime** slice (TV icon) with every MyAnimeList option in its own window. Both windows were tidied up so nothing
+  spills out of its box.
+- **Newest Gemini models**: the chat model list is read from Gemini with your key, so new models (above 3.5) show up
+  without an app update.
+- **One voice**: Susu's chat replies use her ElevenLabs voice only (v4, or v4 Turbo for faster replies).
+- **NEW CHAT** in AI settings starts a fresh conversation and takes you straight to the chat.
+- **Lacrimosa** is the main model: she greets you on first launch and heads the Models list.
+- New MateSusu app icon.
 
 ### What's new in 2.0
 
@@ -77,11 +89,12 @@ Everything Mate Engine does is still there; MateSusu adds Susu on top.
 - Her reply appears **together with her voice** (no text racing ahead), and the speaker next to each reply (or a
   click on the bubble) plays it again.
 
-**AI settings** (radial menu → *AI*)
+**AI settings** (chat window → settings button at the top)
 - Paste your **Gemini** and **ElevenLabs** API keys in the app (stored encrypted for your Windows user).
-- Pick the **chat model** (Gemini 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite, 3.1 Flash-Lite, all on the free tier).
-- Pick the **voice** for replies: ElevenLabs v4 / v4 Turbo (Susu's own voice, default) or **Gemini TTS** (free) with
-  a choice of Gemini voices.
+- Pick the **chat model**: the list is read from Gemini with your key, so it always shows the newest models (above
+  Gemini 3.5), best first.
+- Pick the **voice** for replies: ElevenLabs v4 (Susu's own voice, default) or v4 Turbo (faster).
+- **NEW CHAT** starts a fresh conversation and takes you to the chat.
 - Set the language Susu replies in and the language you speak into the microphone.
 - Switch spoken replies, the text over her head and idle motions on or off.
 - **About me**: your name, your Japanese level (starting, N5, N4, N3+) and a few words about you (what you like,
@@ -98,10 +111,11 @@ Everything Mate Engine does is still there; MateSusu adds Susu on top.
 
 **Models** (radial menu → *Settings* → *Models*)
 - Every VRM in the `SusuModels` folder shows up ready in the Models menu on first launch.
+- **Lacrimosa** is MateSusu's main model: she is the one you meet on first launch and she heads the Models list.
 
 ### Anime companion (MyAnimeList)
 
-Radial menu → *AI* → *MyAnimeList profile*. Paste your profile link (`https://myanimelist.net/profile/yourname`) and
+Radial menu → *Anime* (the TV icon). Paste your profile link (`https://myanimelist.net/profile/yourname`) and
 Susu starts following the anime you are watching. A public list needs no login and no key.
 
 **What she tells you**
@@ -120,7 +134,7 @@ Susu starts following the anime you are watching. A public list needs no login a
   (23:00–08:00). Anything over the limit or at night still goes to the chat.
 - Susu knows what you are watching, so you can just ask her "how is the anime going?" or "what should I watch next?".
 
-**Log in to MyAnimeList** (optional, *LOG IN* under the profile link)
+**Log in to MyAnimeList** (optional, *LOG IN* in the Anime window)
 - Your browser opens MyAnimeList; click *Allow* and you are back in the app. Your password is typed only on
   myanimelist.net, and the login stays on this PC, encrypted for your Windows user. *LOG OUT* forgets it.
 - Susu then reads your list through the official API, so a **private list** works too.
@@ -134,13 +148,13 @@ Susu starts following the anime you are watching. A public list needs no login a
 ### Setup
 
 1. Download the zip from [Releases](https://github.com/klysman08/Mate-Engine/releases/latest), unzip it and run `MateSusu.exe`.
-2. Right-click the avatar → **AI** and paste your keys:
-   - [Gemini](https://aistudio.google.com/apikey) — chat (free, no credit card), and optionally the Gemini voices
-     and microphone. If you already use Susume Nihongo with Gemini, it is the same key.
+2. Right-click the avatar → **Chat**, click the settings button at the top and paste your keys:
+   - [Gemini](https://aistudio.google.com/apikey) — chat (free, no credit card), and the microphone when there is no
+     ElevenLabs key. If you already use Susume Nihongo with Gemini, it is the same key.
    - [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) — Susu's own voice in chat and microphone transcription.
    The pre-recorded voice lines work without any key.
-3. Still in **AI**: fill in **About me**, and paste your **MyAnimeList** profile link (and *LOG IN* if you want
-   private lists and episode marking).
+3. Still in **AI settings**: fill in **About me**. Then right-click → **Anime** and paste your **MyAnimeList** profile
+   link (and *LOG IN* if you want private lists and episode marking).
 4. Optional: rename `env.example.txt` to `.env` next to the exe to set everything in a file (see [`.env.example`](.env.example)).
 
 ### Building from source

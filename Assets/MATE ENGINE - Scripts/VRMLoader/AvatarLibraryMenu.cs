@@ -167,6 +167,14 @@ public class AvatarLibraryMenu : MonoBehaviour
     {
         foreach (Transform child in contentParent)
             Destroy(child.gameObject);
+
+        // MateSusu: the featured model (Lacrimosa) heads the list.
+        foreach (var entry in avatarEntries.Where(e => SusuModels.IsFeatured(e.filePath)))
+        {
+            GameObject item = Instantiate(avatarItemPrefab, contentParent);
+            SetupAvatarItem(item, entry);
+        }
+
         if (defaultAvatarPrefab != null)
         {
             GameObject item = Instantiate(
@@ -184,6 +192,7 @@ public class AvatarLibraryMenu : MonoBehaviour
         }
         foreach (var entry in avatarEntries)
         {
+            if (SusuModels.IsFeatured(entry.filePath)) continue; // already listed first
             GameObject item = Instantiate(avatarItemPrefab, contentParent);
             SetupAvatarItem(item, entry);
         }
